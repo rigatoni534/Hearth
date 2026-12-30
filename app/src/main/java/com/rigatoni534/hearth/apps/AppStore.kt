@@ -15,7 +15,6 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.graphics.drawable.toBitmap
 import com.rigatoni534.hearth.home.HomeLayout
 import java.text.Collator
 import kotlinx.coroutines.CoroutineScope
@@ -145,8 +144,8 @@ class AppStore(private val context: Context, private val scope: CoroutineScope, 
         val few = Dispatchers.Default.limitedParallelism(4)
         for ((app, info) in apps) launch {
             val (bitmap, look) = withContext(few) {
-                val drawable = runCatching { info.getBadgedIcon(0) }.getOrNull() ?: context.packageManager.defaultActivityIcon
-                val bitmap = drawable.toBitmap(iconPx, iconPx)
+                val drawable = runCatching { info.getIcon(0) }.getOrNull() ?: context.packageManager.defaultActivityIcon
+                val bitmap = roundIcon(context, drawable, iconPx, app.user)
                 bitmap to lookAt(bitmap)
             }
             app.show(bitmap, look)

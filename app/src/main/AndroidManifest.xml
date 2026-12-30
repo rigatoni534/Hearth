@@ -5,6 +5,11 @@
     <!-- To suggest apps for the dock that are opened often. Only if the user turns it on, in Android's settings. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
+    <!-- The weather. About where the phone is, only if the user picks that over a city. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <queries>
         <!-- Every app with an icon, for the tray, and every app with widgets. -->
         <intent>

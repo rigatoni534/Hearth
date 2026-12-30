@@ -1,33 +1,21 @@
 package com.rigatoni534.hearth.ui
 
-import android.graphics.Path
-import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.ColorDrawable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-/** The shape this phone gives its app icons. */
-object IconShape : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val icon = AdaptiveIconDrawable(ColorDrawable(), null)
-        icon.setBounds(0, 0, size.width.toInt(), size.height.toInt())
-        return Outline.Generic(Path(icon.iconMask).asComposePath())
-    }
-}
+/** The shape of every app icon. */
+val IconShape: Shape = CircleShape
 
 /** A line along the inside of [shape]. */
 fun Modifier.outlined(color: Color, shape: Shape, width: Dp = 4.dp): Modifier = drawWithCache {

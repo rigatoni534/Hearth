@@ -23,7 +23,7 @@ import kotlin.math.ceil
 /** Something that can be added to the homescreen, besides an app. */
 sealed interface Adding {
     /** One of Hearth's own widgets, that change with their size and with what's going on. */
-    data object Better : Adding
+    data class Better(val which: String) : Adding
     class Widget(val info: AppWidgetProviderInfo) : Adding
     class Shortcut(val info: ShortcutInfo) : Adding
 
@@ -65,7 +65,7 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
 
     /** What [adding] is on the homescreen, before it has a place. */
     fun itemFor(adding: Adding): HomeItem = when (adding) {
-        Adding.Better -> layout.better()
+        is Adding.Better -> layout.better(adding.which)
         is Adding.Widget -> {
             val (w, h) = cells(adding.info)
             HomeItem(
@@ -81,7 +81,7 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
     fun add(activity: Activity, adding: Adding, spot: HomeItem? = null) {
         val item = spot ?: layout.roomFor(itemFor(adding)) ?: return noRoom()
         when (adding) {
-            Adding.Better -> put(item)
+            is Adding.Better -> put(item)
             is Adding.Widget -> {
                 val new = host.allocateAppWidgetId()
                 val wanted = Waiting(adding, item.copy(widget = new))

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -52,13 +53,15 @@ import com.rigatoni534.hearth.together.BetterWidget
 import com.rigatoni534.hearth.together.PastaLink
 import com.rigatoni534.hearth.ui.IconShape
 import com.rigatoni534.hearth.ui.outlined
+import com.rigatoni534.hearth.seasons.Pick
+import com.rigatoni534.hearth.weather.WeatherWidget
 import com.rigatoni534.hearth.widgets.WidgetPreview
 import com.rigatoni534.hearth.widgets.WidgetView
 import kotlin.math.roundToInt
 
 /** Everything on the 4 by 6 grid and in the dock. What's in between lets touches through to the shapes. */
 @Composable
-fun HomeItems(dragging: Dragging, pasta: PastaLink, frost: Backdrop?, modifier: Modifier = Modifier) {
+fun HomeItems(dragging: Dragging, pasta: PastaLink, frost: Backdrop?, seconds: FloatState, onWeather: () -> Unit, modifier: Modifier = Modifier) {
     val hearth = LocalContext.current.hearth
     val layout = hearth.layout
     val lift = dragging.overHome
@@ -76,7 +79,7 @@ fun HomeItems(dragging: Dragging, pasta: PastaLink, frost: Backdrop?, modifier: 
                         entry, { view, from -> hearth.apps.open(entry, view, from) },
                         onHold = { dragging.liftFromHome(own(), new = true) },
                         action = "Keep in the dock", onAction = { layout.place(own()) },
-                        modifier = Modifier.fillMaxSize(), named = false, suggested = true,
+                        modifier = Modifier.fillMaxSize(), named = false, suggested = true, size = DockIconSize,
                     )
                 }
             }
@@ -84,14 +87,14 @@ fun HomeItems(dragging: Dragging, pasta: PastaLink, frost: Backdrop?, modifier: 
 
         val shown = if (lift?.new == true) layout.items + lift.item else layout.items
         for (item in shown) key(item.id) {
-            Placed(item, dragging, lifted = lift?.item?.id == item.id) { Content(item, dragging, hearth, pasta, frost, lift) }
+            Placed(item, dragging, lifted = lift?.item?.id == item.id) { Content(item, dragging, hearth, pasta, frost, lift, seconds, onWeather) }
         }
         dragging.resizing?.let { id -> layout.items.firstOrNull { it.id == id }?.let { Resizer(it, dragging, hearth) } }
     }
 }
 
 @Composable
-private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, pasta: PastaLink, frost: Backdrop?, lift: Lift.OverHome?) {
+private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, pasta: PastaLink, frost: Backdrop?, lift: Lift.OverHome?, seconds: FloatState, onWeather: () -> Unit) {
     val named = item.place == HomeItem.Place.Grid && hearth.prefs.appNames
     val hold = { dragging.liftFromHome(item) }
     val remove = { hearth.widgets.remove(item) }
@@ -99,19 +102,25 @@ private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, pasta
     val actions = Modifier.semantics { customActions = listOf(CustomAccessibilityAction("Remove") { remove(); true }) }
     when (item.kind) {
         HomeItem.Kind.App -> hearth.apps.find(item.key)?.let { app ->
-            AppIcon(app, { view, from -> hearth.apps.open(app, view, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named)
+            AppIcon(app, { view, from -> hearth.apps.open(app, view, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place))
         }
         HomeItem.Kind.Shortcut -> {
             val entry = hearth.shortcuts.find(item.key, item.label)
-            AppIcon(entry, { _, from -> hearth.shortcuts.open(entry, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named)
+            AppIcon(entry, { _, from -> hearth.shortcuts.open(entry, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place))
         }
-        HomeItem.Kind.Better -> BetterWidget(pasta, frost, actions.holdToLift(item, onHold = hold).padding(4.dp))
+        HomeItem.Kind.Better -> {
+            val held = actions.holdToLift(item, onHold = hold).padding(4.dp)
+            if (item.key == HomeLayout.BetterWeather) WeatherWidget(hearth.weather, hearth.prefs.weatherUnit, hearth.prefs.weatherPictures, hearth.prefs.weatherEffect, (hearth.prefs.season as? Pick.Always)?.it, frost, seconds, onWeather, held)
+            else BetterWidget(pasta, frost, held)
+        }
         HomeItem.Kind.Widget ->
             // Nothing to show yet while it's being added.
             if (item.widget == 0) WidgetPreview((lift?.adding as? com.rigatoni534.hearth.widgets.Adding.Widget)?.info, Modifier.fillMaxSize().padding(4.dp))
             else WidgetView(item, dragging.rectOf(item).size, frost, actions.holdToLift(item, always = true, onHold = hold).padding(4.dp))
     }
 }
+
+private fun sizeIn(place: HomeItem.Place) = if (place == HomeItem.Place.Dock) DockIconSize else IconSize
 
 /** Something in its place, or following the finger while it's [lifted]. It springs to wherever it belongs next. */
 @Composable
@@ -175,7 +184,7 @@ private fun SpotOutline(spot: HomeItem, dragging: Dragging, hearth: HearthApp) {
     Box(Modifier.offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }.exactly { home.size }) {
         if (spot.isIcon) {
             val named = spot.place == HomeItem.Place.Grid && hearth.prefs.appNames
-            IconAndName(if (named) "" else null, Modifier.fillMaxSize()) { Box(Modifier.size(IconSize).outlined(color, IconShape, 4.dp)) }
+            IconAndName(if (named) "" else null, Modifier.fillMaxSize()) { Box(Modifier.size(sizeIn(spot.place)).outlined(color, IconShape, 4.dp)) }
         } else {
             Box(Modifier.fillMaxSize().padding(4.dp).outlined(color, RoundedCornerShape(28.dp), 4.dp))
         }

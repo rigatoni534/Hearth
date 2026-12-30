@@ -65,6 +65,9 @@ import com.rigatoni534.hearth.home.IconImage
 import com.rigatoni534.hearth.home.holdToLift
 import com.rigatoni534.hearth.ui.Choices
 import com.rigatoni534.hearth.ui.SmallIcon
+import com.rigatoni534.hearth.home.HomeLayout
+import com.rigatoni534.hearth.weather.Sky
+import com.rigatoni534.hearth.weather.WeatherIcon
 import com.rigatoni534.hearth.widgets.Adding
 import com.rigatoni534.hearth.widgets.WidgetPreview
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +116,7 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
             item { Heading("Better Widgets") }
             item {
                 val pasta = hearth.apps.ofPackage(BuildConfig.PASTAPLAYER)
-                Pickable(Adding.Better, add, lift, Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.primaryContainer).padding(16.dp)) {
+                Pickable(remember { Adding.Better(HomeLayout.BetterPasta) }, add, lift, Modifier.fillMaxWidth().clip(groupShape(0, 2)).background(scheme.primaryContainer).padding(16.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (pasta != null) IconImage(pasta, size = 52.dp) else SmallIcon(R.drawable.ms_music_note_fill)
                         Column(Modifier.weight(1f)) {
@@ -123,6 +126,18 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
                                 style = type.bodyMedium, color = scheme.onPrimaryContainer,
                             )
                         }
+                    }
+                }
+            }
+        }
+        if (here == profiles.firstOrNull()) item {
+            Pickable(remember { Adding.Better(HomeLayout.BetterWeather) }, add, lift, Modifier.fillMaxWidth().clip(groupShape(1, 2)).background(scheme.primaryContainer).padding(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val now = hearth.weather.weather?.at(hearth.weather.time)
+                    WeatherIcon(now?.sky ?: Sky.FewClouds, now?.day ?: true, Modifier.size(52.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Weather", style = type.titleMediumEmphasized, color = scheme.onPrimaryContainer)
+                        Text("How it is outside and what's coming, in a picture that changes with the season.", style = type.bodyMedium, color = scheme.onPrimaryContainer)
                     }
                 }
             }

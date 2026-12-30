@@ -1,7 +1,10 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.rigatoni534.hearth.home
 
 import android.graphics.Rect
 import android.view.View
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,9 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +45,9 @@ import com.rigatoni534.hearth.ui.seenOn
 
 val IconSize = 60.dp
 
+/** In the dock they're a bit smaller. */
+val DockIconSize = 48.dp
+
 /** An app or shortcut: tap to open it, hold to lift it. [action] is what lifting is for, for people who can't drag. */
 @Composable
 fun AppIcon(
@@ -52,9 +60,12 @@ fun AppIcon(
     named: Boolean = true,
     /** Hearth put it there by itself: it gets a ring in its own colour. */
     suggested: Boolean = false,
+    size: Dp = IconSize,
 ) {
     val press = remember { MutableInteractionSource() }
     val view = LocalView.current
+    // It grows or shrinks on its way in or out of the dock.
+    val side by animateDpAsState(size, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "icon size")
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     IconAndName(
         entry.label.takeIf { named },
@@ -70,12 +81,12 @@ fun AppIcon(
             }
             .pressSquish(press, 0.88f),
     ) {
-        Box(Modifier.size(IconSize).onGloballyPositioned { at[0] = it }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(side).onGloballyPositioned { at[0] = it }, contentAlignment = Alignment.Center) {
             if (suggested) {
-                Box(Modifier.size(IconSize).outlined(outlineOf(entry), IconShape, 3.dp))
-                IconImage(entry, size = 46.dp)
+                Box(Modifier.size(side).outlined(outlineOf(entry), IconShape, 3.dp))
+                IconImage(entry, size = side - 11.dp)
             } else {
-                IconImage(entry)
+                IconImage(entry, size = side)
             }
         }
     }

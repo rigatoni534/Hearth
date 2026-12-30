@@ -4,36 +4,50 @@ package com.rigatoni534.hearth.shapes
 
 import android.graphics.Matrix
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.unit.IntSize
 import androidx.graphics.shapes.toPath
-import com.rigatoni534.hearth.ui.Stamp
-import com.rigatoni534.hearth.ui.keepMoving
+import com.rigatoni534.hearth.seasons.Costume
+import com.rigatoni534.hearth.seasons.Holiday
+import com.rigatoni534.hearth.seasons.Look
+import com.rigatoni534.hearth.seasons.costumes
 import com.rigatoni534.hearth.theme.LocalUltraExpressive
 import com.rigatoni534.hearth.theme.LocalUltraMax
+import com.rigatoni534.hearth.ui.Stamp
+import com.rigatoni534.hearth.ui.keepMoving
+import com.rigatoni534.hearth.weather.Season
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -45,7 +59,7 @@ import kotlin.random.Random
  * One floating shape. Positions and speeds are in pixels. It bumps into things with its real
  * outline: [profile] says how far the outline reaches from the center in each direction.
  */
-private class Floater(
+internal class Floater(
     val sizePx: Float,
     val shapeIndex: Int,
     val colorIndex: Int,
@@ -55,7 +69,23 @@ private class Floater(
     val fast: Boolean,
     /** The pace this one likes to spin at (degrees a second, either way) in the Spin background. */
     val ownSpin: Float = 0f,
+    /** What it's dressed up as for the season, instead of its own shape. */
+    val costume: Costume? = null,
 ) {
+    /** The snow on it from 0 to 1, and how much lightning it still has. */
+    var snow = 0f
+    var charge = 0f
+    /** How the water on it leans, and how fast that changes. */
+    var lean = 0f
+    var leanVel = 0f
+    var lastVx = 0f
+    /** Whether it's touching the water on the ground. */
+    var under = false
+
+    /** How it's turned, in radians. Some only sway. */
+    val facing get() = Math.toRadians(turned.toDouble()).toFloat()
+    val turned get() = if (costume?.upright == true) sin(Math.toRadians(angle.toDouble()).toFloat()) * 20f else angle
+
     /** How much a full squash flattens it (the background's jellyness times [JellyAmount]). */
     var jellyAmt = JellyAmount
     var x = 0f
@@ -73,25 +103,38 @@ private class Floater(
     /** The direction of the last bump (radians, screen coordinates). */
     var squashDir = 0f
 
+    /** The hardest hit since this was last put back to 0. */
+    var bumped = 0f
+
     fun hit(dir: Float, amount: Float) {
+        bumped = maxOf(bumped, amount)
         squashDir = dir
         squash = maxOf(squash, amount.coerceAtMost(1f))
         squashVel = 0f
     }
-    val profile: FloatArray = Profiles[shapeIndex]
+    val profile: FloatArray = costume?.let(::profileOf) ?: Profiles[shapeIndex]
+    /** Where rain stays: from one point of the outline to the next, as two places in [profile], and the deepest one in between. */
+    val grooves: List<IntArray> = groovesIn(profile)
+    /** How much water's in each of those (in square pixels), and what's about to drip from it. */
+    val filled = FloatArray(grooves.size)
+    val drips = FloatArray(grooves.size)
     /** Farthest the outline reaches, for quick "can't possibly touch" checks. */
     val radius = sizePx * profile.max()
     /** Heavier when it covers more area. */
     val mass = sizePx * sizePx * profile.sumOf { (it * it).toDouble() }.toFloat() / profile.size
     var stamp: Stamp? = null
+    /** The costume as it was drawn last, and when that was: they're too much to draw again every frame. */
+    var picture: GraphicsLayer? = null
+    var pictured = 0L
 
     /**
      * How far the outline reaches from the center toward [dir] (radians, screen coordinates), as
      * drawn: turned by [angle] and stretched by [squash].
      */
     fun extent(dir: Float): Float {
-        val local = dir - Math.toRadians(angle.toDouble()).toFloat()
-        val t = (local / TwoPi * ProfileBins).let { it - kotlin.math.floor(it / ProfileBins) * ProfileBins }
+        val local = dir - facing
+        // Each one is about the middle of its part.
+        val t = (local / TwoPi * ProfileBins - 0.5f).let { it - kotlin.math.floor(it / ProfileBins) * ProfileBins }
         val i = t.toInt() % ProfileBins
         val frac = t - kotlin.math.floor(t)
         val r = profile[i] + (profile[(i + 1) % ProfileBins] - profile[i]) * frac
@@ -105,7 +148,7 @@ private class Floater(
     }
 }
 
-private const val ProfileBins = 72
+internal const val ProfileBins = 144
 /** How much a full squash flattens a shape. */
 private const val JellyAmount = 0.2f
 /** The jelly spring: about two wobbles a second, fading over roughly one second. */
@@ -124,29 +167,61 @@ internal val Polygons = listOf(
  * them, a gem's points farther than its sides.
  */
 private val Profiles: List<FloatArray> by lazy {
-    Polygons.map { poly ->
-        val path = poly.toPath()
-        val measure = android.graphics.PathMeasure(path, true)
-        val out = FloatArray(ProfileBins)
-        val pos = FloatArray(2)
-        do {
-            val len = measure.length
-            val steps = 720
-            for (k in 0..steps) {
-                measure.getPosTan(len * k / steps, pos, null)
-                val dx = pos[0] - 0.5f
-                val dy = pos[1] - 0.5f
-                val a = kotlin.math.atan2(dy, dx).let { if (it < 0) it + TwoPi else it }
-                val bin = ((a / TwoPi * ProfileBins).toInt()).coerceIn(0, ProfileBins - 1)
-                out[bin] = maxOf(out[bin], hypot(dx, dy))
-            }
-        } while (measure.nextContour())
-        // Fill any direction no sample landed in from its neighbours.
-        for (b in 0 until ProfileBins) {
-            if (out[b] == 0f) out[b] = maxOf(out[(b + ProfileBins - 1) % ProfileBins], out[(b + 1) % ProfileBins])
-        }
-        out
+    Polygons.map { profileOf(it.toPath()) }
+}
+
+private val costumeProfiles = HashMap<Costume, FloatArray>()
+private fun profileOf(costume: Costume) = costumeProfiles.getOrPut(costume) { profileOf(costume.outline.asAndroidPath()) }
+
+/** What's between each two neighbouring points of an outline. A round one has none. */
+private fun groovesIn(profile: FloatArray): List<IntArray> {
+    val n = profile.size
+    val points = profile.indices.filter { i -> (1..4).all { profile[i] > profile[(i - it + n) % n] && profile[i] >= profile[(i + it) % n] } }.toMutableList()
+    fun deepest(a: Int, b: Int): Float {
+        var low = Float.MAX_VALUE
+        var i = a
+        while (i != b) { low = minOf(low, profile[i]); i = (i + 1) % n }
+        return low
     }
+    // Two that are hardly apart are one.
+    while (points.size > 1) {
+        val k = points.indices.firstOrNull { k ->
+            val a = points[k]
+            val b = points[(k + 1) % points.size]
+            minOf(profile[a], profile[b]) - deepest(a, b) < 0.012f
+        } ?: break
+        val a = points[k]
+        val b = points[(k + 1) % points.size]
+        points.remove(if (profile[a] < profile[b]) a else b)
+    }
+    if (points.size < 2) return emptyList()
+    return points.mapIndexed { k, a ->
+        val b = points[(k + 1) % points.size].let { if (it <= a) it + n else it }
+        intArrayOf(a, b, (a..b).minBy { profile[it % n] })
+    }
+}
+
+private fun profileOf(path: android.graphics.Path): FloatArray {
+    val measure = android.graphics.PathMeasure(path, true)
+    val out = FloatArray(ProfileBins)
+    val pos = FloatArray(2)
+    do {
+        val len = measure.length
+        val steps = 1440
+        for (k in 0..steps) {
+            measure.getPosTan(len * k / steps, pos, null)
+            val dx = pos[0] - 0.5f
+            val dy = pos[1] - 0.5f
+            val a = kotlin.math.atan2(dy, dx).let { if (it < 0) it + TwoPi else it }
+            val bin = ((a / TwoPi * ProfileBins).toInt()).coerceIn(0, ProfileBins - 1)
+            out[bin] = maxOf(out[bin], hypot(dx, dy))
+        }
+    } while (measure.nextContour())
+    // Fill any direction no sample landed in from its neighbours.
+    for (b in 0 until ProfileBins) {
+        if (out[b] == 0f) out[b] = maxOf(out[(b + ProfileBins - 1) % ProfileBins], out[(b + 1) % ProfileBins])
+    }
+    return out
 }
 
 /** The live settings the physics reads every step. */
@@ -158,6 +233,8 @@ private class World {
     var timeScale = 1f
     /** React: how worked up the shapes are from typing (decays). */
     var energy = 0f
+    /** Wind: who leaves on the left comes back on the right. */
+    var through = false
 }
 
 /**
@@ -173,6 +250,8 @@ fun BouncingShapes(
     interactive: Boolean = false,
     /** Called when a tap lands on a shape (for a haptic tick). */
     onPoke: (() -> Unit)? = null,
+    /** Called when shapes bump into something, with how much they squish from 0 to 1 (not for pokes). */
+    onBump: ((Float) -> Unit)? = null,
     /**
      * Below this fraction of the height, shapes fade out as they drift down, so they stay behind
      * a title instead of crossing the text and cards underneath (1 = never fade).
@@ -184,12 +263,20 @@ fun BouncingShapes(
     sizeScale: Float = 1f,
     /** False pauses the motion (when nobody can see it). */
     running: Boolean = true,
+    /** Rains, snows and blows on the shapes. */
+    weather: ShapeWeather? = null,
+    /** Mixes in shapes that go with these. */
+    season: Season? = null,
+    holiday: Holiday? = null,
 ) {
     val ultra = LocalUltraExpressive.current
     val max = LocalUltraMax.current
     val ultraSpeed = if (max) 3.5f else if (ultra) 1.8f else 1f
     val colors = MaterialTheme.colorScheme
     val palette = listOf(colors.primaryContainer, colors.tertiaryContainer, colors.secondaryContainer, colors.primary, colors.tertiary)
+    val light = colors.surface.luminance() > 0.5f
+    val water = lerp(colors.primary, Color(0xFF3D9BFF), 0.6f)
+    val snow = if (light) Color(0xFFBFD4F0) else Color(0xFFF1F7FF)
     val density = LocalDensity.current.density
     val world = remember { World() }
     // Read live by the physics, so sliders don't rebuild the shapes.
@@ -199,13 +286,18 @@ fun BouncingShapes(
     world.timeScale = ultraSpeed * config.speed
     val opacity = config.opacity
 
-    val floaters = remember(density, sizeScale, config.count, config.size, config.shapes, motion) {
+    val floaters = remember(density, sizeScale, config.count, config.size, config.shapes, motion, season, holiday) {
         val r = Random(7)
         val enabled = config.enabledShapes()
         val allShapes = enabled.size == Polygons.size
         val quickCount = (config.count * 4f / 11f).roundToInt().coerceIn(0, config.count - 1)
         val bigCount = config.count - quickCount
         val calm = kotlin.math.sqrt(sizeScale)
+        // More of them on a holiday than for the season.
+        val costumes = costumes(season, holiday)
+        val every = if (holiday != null) 2 else 3
+        var dressed = 0
+        fun dress(i: Int) = if (costumes.isEmpty() || i % every != 0) null else costumes[dressed++ % costumes.size]
         val big = List(bigCount) { i ->
             Floater(
                 sizePx = (90f + r.nextFloat() * 110f) * density * sizeScale * config.size,
@@ -214,6 +306,7 @@ fun BouncingShapes(
                 cruise = (28f + r.nextFloat() * 26f) * density * calm,
                 fast = false,
                 ownSpin = (if (r.nextBoolean()) 1f else -1f) * (25f + r.nextFloat() * 65f),
+                costume = dress(i),
             )
         }
         val quick = List(quickCount) { i ->
@@ -224,6 +317,7 @@ fun BouncingShapes(
                 cruise = (150f + r.nextFloat() * 80f) * density * calm,
                 fast = true,
                 ownSpin = (if (r.nextBoolean()) 1f else -1f) * (90f + r.nextFloat() * 130f),
+                costume = dress(i),
             )
         }
         (big + quick).onEach { f ->
@@ -243,12 +337,19 @@ fun BouncingShapes(
             f.stamp = Stamp(Polygons[f.shapeIndex].toPath().apply { transform(m) }.asComposePath())
         }
     }
+    val graphics = LocalGraphicsContext.current
+    DisposableEffect(floaters, graphics) {
+        for (f in floaters) if (f.costume != null) f.picture = graphics.createGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }
+        onDispose { for (f in floaters) { f.picture?.let(graphics::releaseGraphicsLayer); f.picture = null; f.pictured = 0 } }
+    }
+    LaunchedEffect(light, holiday) { floaters.forEach { it.pictured = 0 } }
     val bounds = remember { IntArray(2) }
     /** Where this canvas is in the window, to turn key presses into shape coordinates. */
     val origin = remember { FloatArray(2) }
     var placed by remember { mutableLongStateOf(0L) }
     var frame by remember { mutableLongStateOf(0L) }
 
+    val bump by rememberUpdatedState(onBump)
     LaunchedEffect(floaters, placed, running) {
         if (!running) return@LaunchedEffect
         val w = bounds[0].toFloat()
@@ -268,6 +369,7 @@ fun BouncingShapes(
         }
         var last = 0L
         var seenPresses = ShapeReact.count
+        var lastBump = 0L
         run {
             keepMoving { now ->
                 val real = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.05f)
@@ -280,12 +382,24 @@ fun BouncingShapes(
                     }
                 }
                 floaters.forEach { it.jellyAmt = JellyAmount * world.jelly }
+                weather?.step(floaters, w, h, real, density, world.motion == ShapeMotion.Bounce)
+                world.through = weather?.through == true
+                floaters.forEach { it.bumped = 0f }
                 // Fast settings take several small steps, so nothing flies through a wall or another shape.
                 var left = real * world.timeScale
                 while (left > 1e-4f) {
                     val dt = minOf(left, 1f / 60f)
                     step(floaters, w, h, dt, world)
                     left -= dt
+                }
+                bump?.let { tell ->
+                    // Big ones are felt more, and jelly that hardly squishes is hardly felt.
+                    val hardest = floaters.maxOf { it.bumped.coerceAtMost(1f) * (0.45f + 0.55f * (it.sizePx / (200 * density)).coerceAtMost(1f)) } * world.jelly
+                    // One at a time: a few bumps in a row would only buzz.
+                    if (hardest > 0.08f && now - lastBump > 70_000_000) {
+                        lastBump = now
+                        tell(hardest.coerceAtMost(1f))
+                    }
                 }
                 frame = now
             }
@@ -297,26 +411,43 @@ fun BouncingShapes(
         if (frame == 0L) return@draw
         val fadeStart = size.height * fadeFrom
         val fadeLength = size.height * 0.3f
-        floaters.forEach { f ->
-            val stamp = f.stamp ?: return@forEach
+        floaters.forEachIndexed { i, f ->
+            val stamp = f.stamp ?: return@forEachIndexed
             val half = f.sizePx / 2
+            val base = (if (f.fast) 0.5f else 0.55f) * opacity
+            // Fade by where it is: full above fadeFrom, a faint 15% once well below it.
+            val below = ((f.y - fadeStart) / fadeLength).coerceIn(0f, 1f)
+            val seen = 1f - 0.85f * below * below * (3 - 2 * below)
             // Squish along the direction it was hit (flatter that way, wider across), then wobble back.
             val pivot = Offset(half, half)
             val hitDeg = Math.toDegrees(f.squashDir.toDouble()).toFloat()
             translate(f.x - half, f.y - half) {
                 rotate(hitDeg, pivot = pivot) {
                     scale(1f - f.squash * f.jellyAmt, 1f + f.squash * f.jellyAmt, pivot = pivot) {
-                        rotate(f.angle - hitDeg, pivot = pivot) {
-                            val base = (if (f.fast) 0.5f else 0.55f) * opacity
-                            // Fade by where it is: full above fadeFrom, a faint 15% once well below it.
-                            val below = ((f.y - fadeStart) / fadeLength).coerceIn(0f, 1f)
-                            val eased = below * below * (3 - 2 * below)
-                            stamp.draw(this, palette[f.colorIndex].copy(alpha = (base * (1f - 0.85f * eased)).coerceIn(0f, 1f)))
+                        rotate(f.turned - hitDeg, pivot = pivot) {
+                            if (f.costume == null) stamp.draw(this, palette[f.colorIndex].copy(alpha = (base * seen).coerceIn(0f, 1f)))
+                            else f.picture?.let { picture ->
+                                // What sticks out needs some room.
+                                val room = f.sizePx * 0.08f
+                                if (f.pictured == 0L || f.costume.alive && frame - f.pictured > 66_000_000) {
+                                    f.pictured = frame
+                                    val side = kotlin.math.ceil(f.sizePx + 2 * room).toInt()
+                                    picture.record(this, layoutDirection, IntSize(side, side)) {
+                                        translate(room, room) {
+                                            scale(f.sizePx, f.sizePx, Offset.Zero) { with(f.costume) { paint(Look(i, 1f, light, holiday, frame / 1e9f % 3_600)) } }
+                                        }
+                                    }
+                                }
+                                picture.alpha = (opacity * seen).coerceIn(0f, 1f)
+                                translate(-room, -room) { drawLayer(picture) }
+                            }
                         }
                     }
                 }
             }
+            weather?.run { dress(f, water, snow, seen) }
         }
+        weather?.run { inFront(water, snow) }
     }
     val poke by rememberUpdatedState(onPoke)
     Canvas(
@@ -432,7 +563,9 @@ private fun step(floaters: List<Floater>, w: Float, h: Float, dt: Float, world: 
         val right = edge(f.extent(0f))
         val top = edge(f.extent(-Math.PI.toFloat() / 2))
         val bottom = edge(f.extent(Math.PI.toFloat() / 2))
-        if (f.x < left && f.vx < 0f || f.x > w - right && f.vx > 0f) { f.vx = -f.vx; f.hit(0f, 0.6f) }
+        if (world.through) {
+            if (f.x < -f.radius) f.x = w + f.radius * 0.98f
+        } else if (f.x < left && f.vx < 0f || f.x > w - right && f.vx > 0f) { f.vx = -f.vx; f.hit(0f, 0.6f) }
         if (bounce) {
             if (f.y > h - bottom && f.vy > 0f) {
                 // The floor: bounce back up (a bit slower), and flatten against it.

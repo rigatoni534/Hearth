@@ -10,7 +10,6 @@ import android.os.UserHandle
 import android.os.UserManager
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,7 +48,7 @@ class ShortcutStore(private val context: Context, private val scope: CoroutineSc
     suspend fun entry(info: ShortcutInfo): ShortcutEntry {
         val entry = ShortcutEntry(keyOf(info), (info.shortLabel ?: info.longLabel ?: "").toString())
         val drawn = withContext(Dispatchers.IO) {
-            runCatching { launcher.getShortcutBadgedIconDrawable(info, 0)?.toBitmap(iconPx, iconPx) }.getOrNull()?.let { it to lookAt(it) }
+            runCatching { launcher.getShortcutIconDrawable(info, 0)?.let { roundIcon(context, it, iconPx, info.userHandle) } }.getOrNull()?.let { it to lookAt(it) }
         }
         drawn?.let { (bitmap, look) -> entry.show(bitmap, look) }
         return entry

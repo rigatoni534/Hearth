@@ -144,7 +144,8 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
         save()
     }
 
-    fun better() = HomeItem(newId(), HomeItem.Kind.Better, w = Columns, h = 3, key = BetterPasta)
+    /** A new one of Hearth's own widgets: [BetterPasta] or [BetterWeather]. */
+    fun better(which: String = BetterPasta) = HomeItem(newId(), HomeItem.Kind.Better, w = Columns, h = if (which == BetterWeather) 2 else 3, key = which)
 
     /** Back to how it was the first time. */
     fun startOver(apps: AppStore) {
@@ -214,5 +215,6 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
         const val Rows = 6
         const val DockColumns = 5
         const val BetterPasta = "pastaplayer"
+        const val BetterWeather = "weather"
     }
 }

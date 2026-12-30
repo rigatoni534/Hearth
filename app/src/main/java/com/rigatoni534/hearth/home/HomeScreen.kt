@@ -52,9 +52,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -62,6 +65,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -79,18 +83,41 @@ import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.panels.AddWidget
 import com.rigatoni534.hearth.panels.HoldMenu
 import com.rigatoni534.hearth.panels.Wallpapers
+import com.rigatoni534.hearth.seasons.Holiday
+import com.rigatoni534.hearth.seasons.Pick
+import com.rigatoni534.hearth.seasons.decorations
+import com.rigatoni534.hearth.seasons.or
 import com.rigatoni534.hearth.settings.SettingsActivity
 import com.rigatoni534.hearth.shapes.BouncingShapes
+import com.rigatoni534.hearth.shapes.PhoneMotion
 import com.rigatoni534.hearth.shapes.ShapeReact
+import com.rigatoni534.hearth.shapes.ShapeWeather
 import com.rigatoni534.hearth.together.PastaLink
+import com.rigatoni534.hearth.ui.Feel
 import com.rigatoni534.hearth.ui.frosted
 import com.rigatoni534.hearth.ui.rememberFrost
+import com.rigatoni534.hearth.weather.Effects
+import com.rigatoni534.hearth.weather.Forecast
+import com.rigatoni534.hearth.weather.Season
+import com.rigatoni534.hearth.weather.Sky
+import com.rigatoni534.hearth.weather.WeatherHaptics
+import com.rigatoni534.hearth.weather.WeatherSounds
+import com.rigatoni534.hearth.weather.WeatherStore
+import com.rigatoni534.hearth.weather.rememberSeconds
+import com.rigatoni534.hearth.weather.sceneFor
+import com.rigatoni534.hearth.weather.weatherEffects
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** What's open over the homescreen. */
 sealed interface Panel {
     data class Menu(val at: Offset) : Panel
     data object Wallpapers : Panel
     data object AddWidget : Panel
+
+    /** The weather, or with [picking] where it's from. */
+    data class Forecast(val picking: Boolean = false) : Panel
 }
 
 /** [homePresses] goes up when the home button is pressed while Hearth is already in front. */
@@ -139,6 +166,34 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
     }
     LaunchedEffect(layout.items, apps.apps, prefs.suggestions, starts) { hearth.picks.refresh() }
     LaunchedEffect(layout.items, role.held) { hearth.shortcuts.load(layout.items.filter { it.kind == HomeItem.Kind.Shortcut }.map { it.key }) }
+
+    // The weather's only asked for while something shows it.
+    val weather = hearth.weather
+    val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
+    val weatherWidget = layout.items.any { it.kind == HomeItem.Kind.Better && it.key == HomeLayout.BetterWeather }
+    val showsWeather = prefs.weatherEverywhere || panel is Panel.Forecast || weatherWidget
+    LaunchedEffect(showsWeather, resumed) { if (showsWeather && resumed) weather.watch() }
+    // What's under the forecast rests: it has the same weather, in front.
+    val moving = resumed && panel !is Panel.Forecast
+    val outside = if (prefs.weatherEverywhere) rememberOutside(weather, prefs.weatherEffect, (prefs.season as? Pick.Always)?.it) else null
+    // The same time for the widget and all around it, so there's one lightning, and one thunder.
+    val shownSky = outside?.sky ?: weather.weather?.takeIf { weatherWidget }?.let { prefs.weatherEffect ?: it.at(weather.time).sky }
+    // Looked at again whenever the homescreen comes back: it might be tomorrow.
+    val today = remember(resumed) { LocalDate.now() }
+    val country = LocalConfiguration.current.locales[0].country
+    val holiday = prefs.holiday.or { Holiday.on(today, country) }
+    val season = prefs.season.or { Season.at(today, weather.weather?.place?.latitude ?: 45.0) }
+    val seconds = rememberSeconds(moving && (shownSky != null || holiday != null))
+    val onShapes = remember(seconds) { ShapeWeather(seconds) }
+    onShapes.fx = outside.takeIf { prefs.weatherShapes }
+    onShapes.holiday = holiday
+    PhoneMotion(onShapes, resumed && onShapes.wantsSensors)
+    LaunchedEffect(moving) { if (!moving) onShapes.leave() }
+    val feel = remember { Feel(context) }
+    // Not while something else has the attention.
+    val feels = moving && panel == null && !tray.wanted && dragging.lift == null
+    WeatherHaptics(feel, shownSky, seconds, prefs.weatherHaptics && feels)
+    WeatherSounds(shownSky, seconds, prefs.weatherSounds && resumed, prefs.weatherVolume)
 
     val frost = rememberFrost()
     val away by animateFloatAsState(if (panel is Panel.Wallpapers) 0f else 1f, motion.defaultEffectsSpec(), label = "away")
@@ -194,6 +249,7 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             }
         }
 
+        val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
         BouncingShapes(
             Modifier
                 .fillMaxSize()
@@ -202,12 +258,22 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
                     onPanel(Panel.Menu(dragging.finger))
                 }
                 .then(if (frost != null) Modifier.layerBackdrop(frost) else Modifier)
+                // In what the glass sees, so the rain goes by behind it too.
+                .then(if (outside != null || holiday != null) Modifier.drawWithContent {
+                    drawContent()
+                    if (holiday != null) decorations(holiday, seconds.floatValue, this.density, gridTop.toPx(), dockTop.toPx(), light)
+                    if (outside != null) weatherEffects(outside, seconds.floatValue, this.density, if (prefs.weatherShapes) onShapes::ground else null)
+                } else Modifier)
                 .background(MaterialTheme.colorScheme.surface),
             interactive = true,
             onPoke = tick,
+            onBump = if (feels && prefs.bounceHaptics) { squish -> scope.launch(Dispatchers.Default) { feel.bump(squish) } } else null,
             motion = prefs.wallpaper,
             config = prefs.tuning(prefs.wallpaper),
-            running = state.isAtLeast(Lifecycle.State.RESUMED),
+            running = resumed,
+            weather = onShapes,
+            season = season,
+            holiday = holiday,
         )
         Box(
             Modifier
@@ -222,7 +288,7 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
         ) {
             Box(Modifier.padding(horizontal = 16.dp).offset(y = dockTop).fillMaxWidth().height(DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
             SearchBar(hearth.search, apps, frost, Modifier.padding(horizontal = 16.dp).offset(y = searchTop))
-            HomeItems(dragging, pasta, frost)
+            HomeItems(dragging, pasta, frost, seconds, { onPanel(Panel.Forecast()) })
             AnimatedVisibility(
                 visible = !role.held,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = height - dockTop + 8.dp),
@@ -246,12 +312,26 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             )
             Panel.Wallpapers -> Wallpapers(prefs, frost) { onPanel(null) }
             Panel.AddWidget -> AddWidget(frost, onAdd = { adding -> activity?.let { hearth.widgets.add(it, adding) } }, onHold = dragging::liftNew) { onPanel(null) }
+            is Panel.Forecast -> Forecast(weather, prefs.weatherPlace, prefs.weatherUnit, frost, panel.picking) { onPanel(null) }
             null -> Unit
         }
     }
 }
 
-private val DockHeight = 80.dp
+private val DockHeight = 72.dp
+
+/** The weather for the whole homescreen, in a colour that can be seen on it. */
+@Composable
+private fun rememberOutside(store: WeatherStore, effect: Sky?, season: Season?): Effects? {
+    val weather = store.weather
+    if (weather == null && effect == null) return null
+    val surface = MaterialTheme.colorScheme.surface
+    val light = surface.luminance() > 0.5f
+    return remember(weather, store.time, light, effect, season) {
+        val scene = sceneFor(weather, store.time, effect, season)
+        Effects(scene.sky, scene.light, scene.season, scene.wind, if (light) Color(0xFF4F6F9C) else Color.White, alone = true)
+    }
+}
 
 /** An app that's held in the tray, under the finger. */
 @Composable

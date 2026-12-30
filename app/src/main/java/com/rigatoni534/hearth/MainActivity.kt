@@ -56,7 +56,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun read(intent: Intent) {
-        if (intent.getStringExtra(Show) == ShowWallpapers) panel = Panel.Wallpapers
+        when (intent.getStringExtra(Show)) {
+            ShowWallpapers -> panel = Panel.Wallpapers
+            ShowWeatherPlace -> panel = Panel.Forecast(picking = true)
+        }
     }
 
     /** The widgets' questions come from here, because Android's helper for them only knows this way. */
@@ -69,5 +72,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val Show = "show"
         const val ShowWallpapers = "wallpapers"
+        const val ShowWeatherPlace = "weather_place"
     }
 }
