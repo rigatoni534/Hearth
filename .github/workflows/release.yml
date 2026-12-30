@@ -1,0 +1,82 @@
+# Drafts a GitHub release with the phone and TV APKs from build.yml, and the notes from
+# release-notes/v<version>.md. Nobody sees it until someone presses Publish on GitHub.
+#
+# To release:
+#   1. Set appVersion in app/build.gradle.kts, raise versionCode, and write release-notes/v<version>.md.
+#   2. Push a tag for it: git tag v0.1.0, then git push origin v0.1.0.
+#      Or run it by hand from Actions > Release > Run workflow (GitHub only offers that once this file is on
+#      the default branch).
+#
+# Running it again for a version that's still a draft updates the draft. A published one is left alone.
+# It needs the signing secrets that build.yml lists.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      signed: true
+    secrets: inherit
+
+  draft:
+    name: Draft the release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Check the tag and the notes
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but appVersion in app/build.gradle.kts is $VERSION"
+            exit 1
+          fi
+          test -s "release-notes/$TAG.md" || { echo "::error::Missing release-notes/$TAG.md"; exit 1; }
+
+      - name: Get the APKs
+        uses: actions/download-artifact@v8
+        with:
+          name: apks
+          path: apks
+
+      - name: Draft it
+        run: |
+          phone="Hearth-$VERSION.apk"
+          tv="Hearth-TV-$VERSION.apk"
+          sha() { sha256sum "apks/$1" | cut -d' ' -f1; }
+          notes="$RUNNER_TEMP/notes.md"
+          cp "release-notes/$TAG.md" "$notes"
+          printf '\n**Phones and tablets:** `%s` · SHA-256 `%s`\n\n**Android TV:** `%s` · SHA-256 `%s`\n' \
+            "$phone" "$(sha "$phone")" "$tv" "$(sha "$tv")" >> "$notes"
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || true)
+          case "$draft" in
+            false)
+              echo "::error::$TAG is already published. Raise appVersion for a new release."
+              exit 1 ;;
+            true)
+              gh release edit "$TAG" --title "Hearth $VERSION" --notes-file "$notes" --target "$GITHUB_SHA"
+              gh release upload "$TAG" "apks/$phone" "apks/$tv" --clobber ;;
+            *)
+              gh release create "$TAG" "apks/$phone" "apks/$tv" --draft --target "$GITHUB_SHA" \
+                --title "Hearth $VERSION" --notes-file "$notes" ;;
+          esac
