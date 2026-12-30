@@ -196,7 +196,7 @@ private fun Large(pasta: PastaLink, h: Dp) {
 
 /** The song and who it's by. Or, when there's no room for the words anywhere else, the line that's being sung. */
 @Composable
-private fun Titles(pasta: PastaLink, modifier: Modifier, singing: Boolean, big: Boolean = false) {
+internal fun Titles(pasta: PastaLink, modifier: Modifier, singing: Boolean, big: Boolean = false) {
     val song = pasta.song
     val title = when {
         song != null -> song.title
@@ -221,7 +221,7 @@ private fun Titles(pasta: PastaLink, modifier: Modifier, singing: Boolean, big: 
 
 /** The cover turns slowly in a cookie while the song plays, like a record. */
 @Composable
-private fun Cover(pasta: PastaLink, modifier: Modifier) {
+internal fun Cover(pasta: PastaLink, modifier: Modifier) {
     val spin = rememberSpin(pasta.playing)
     val motion = MaterialTheme.motionScheme
     Box(
@@ -247,7 +247,7 @@ private fun Cover(pasta: PastaLink, modifier: Modifier) {
 
 /** The line being sung, as big as fits here, with the next one under it if there's room; or a word on why there isn't one. */
 @Composable
-private fun LyricsBox(pasta: PastaLink, modifier: Modifier) {
+internal fun LyricsBox(pasta: PastaLink, modifier: Modifier) {
     if (pasta.song == null) return Box(modifier)
     val motion = MaterialTheme.motionScheme
     val type = MaterialTheme.typography
@@ -354,7 +354,7 @@ private fun SungLine(pasta: PastaLink, line: LyricLine.Synced, style: TextStyle,
 // ---- Buttons and the seek bar ----
 
 @Composable
-private fun Seek(pasta: PastaLink, song: PastaLink.Song, times: Boolean) {
+internal fun Seek(pasta: PastaLink, song: PastaLink.Song, times: Boolean) {
     var position by remember(song.id) { mutableLongStateOf(pasta.positionMs) }
     /** Where the finger is, while it's dragging. */
     var dragged by remember(song.id) { mutableStateOf<Float?>(null) }

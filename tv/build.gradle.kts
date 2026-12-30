@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-/** Hearth for Android TV: the phone app's own source, with a manifest for TVs. */
+/** Hearth for Android TV: its own homescreen in src/main, and everything it shares with the phone from the phone app's source. */
 val phone = rootProject.file("app/build.gradle.kts").readText()
 val appVersion = Regex("""val appVersion = "(.*)\"""").find(phone)!!.groupValues[1]
 val appCode = Regex("""versionCode = (\d+)""").find(phone)!!.groupValues[1].toInt()
@@ -70,4 +70,6 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
+
+    testImplementation(libs.junit)
 }

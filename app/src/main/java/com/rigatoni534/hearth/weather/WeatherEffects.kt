@@ -133,7 +133,7 @@ private fun DrawScope.lightning(fx: Effects, t: Float, unit: Float, ground: ((Fl
     if (since !in 0f..0.9f) return
     val bright = (1 - since / 0.9f).pow(2)
     // In a picture it stays away from the text.
-    val from = if (fx.alone) boltAt(which, 0f, size.width, unit) else size.width * (0.55f + 0.3f * chance(which, 22))
+    val from = if (fx.alone) boltAt(which, 0f, size.width, size.height, unit) else size.width * (0.55f + 0.3f * chance(which, 22))
     // Pale light can't be seen on a light homescreen.
     val dark = fx.color == Color.White
     drawRect(Brush.radialGradient(listOf(Color(0xFFDDE6FF).copy(alpha = 0.34f * bright), Color(0xFFDDE6FF).copy(alpha = 0.06f * bright)), Offset(from, 0f), size.maxDimension))
@@ -143,7 +143,7 @@ private fun DrawScope.lightning(fx: Effects, t: Float, unit: Float, ground: ((Fl
         if (since > 0.6f) return
         val main = Path()
         val arms = Path()
-        boltPath(which, size.width, ground?.invoke(boltAt(which, 1f, size.width, unit)) ?: size.height, unit, main, arms)
+        boltPath(which, size.width, size.height, ground?.invoke(boltAt(which, 1f, size.width, size.height, unit)) ?: size.height, unit, main, arms)
         val flicker = if (since in 0.10f..0.16f) 0.35f else 1f
         val seen = (1 - since / 0.6f).coerceIn(0f, 1f) * flicker
         val glow = if (dark) Color(0xFFBFD0FF) else Color(0xFFFFB020)

@@ -17,7 +17,6 @@ import com.rigatoni534.hearth.home.HomeScreen
 import com.rigatoni534.hearth.home.Panel
 import com.rigatoni534.hearth.theme.HearthTheme
 import com.rigatoni534.hearth.together.PastaLink
-import com.rigatoni534.hearth.tv.TvHome
 import com.rigatoni534.hearth.widgets.Widgets
 
 class MainActivity : ComponentActivity() {
@@ -29,10 +28,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) read(intent)
         setContent {
-            if (BuildConfig.TV) {
-                HearthTheme { TvHome() }
-                return@setContent
-            }
             val scope = rememberCoroutineScope()
             val pasta = remember { PastaLink(applicationContext, scope) }
             LifecycleStartEffect(pasta) {

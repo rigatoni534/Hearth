@@ -46,33 +46,36 @@ internal fun strikeBetween(from: Float, to: Float): Float {
 
 private const val BoltSteps = 16
 
-/** Where lightning [which] is at step [i] of [BoltSteps] on its way down a whole homescreen that's [wide]. */
-private fun boltStep(which: Int, i: Int, wide: Float, unit: Float): Float {
+/** How far sideways lightning goes: the whole width of a phone, but on a wide screen no more than goes with how [high] it is. */
+private fun boltSpan(wide: Float, high: Float) = minOf(wide, high * 0.62f)
+
+/** Where lightning [which] is at step [i] of [BoltSteps] on its way down a whole homescreen that's [wide] and [high]. */
+private fun boltStep(which: Int, i: Int, wide: Float, high: Float, unit: Float): Float {
     val from = 0.2f + 0.6f * chance(which, 22)
     val lean = (chance(which, 24) - 0.5f) * 0.55f * i / BoltSteps
-    val jag = if (i == 0) 0f else (chance(which * 17 + i, 23) - 0.5f) * 58 * unit
-    return ((from + lean) * wide + jag).coerceIn(wide * 0.04f, wide * 0.96f)
+    val jag = if (i == 0) 0f else (chance(which * 17 + i, 23) - 0.5f) * minOf(58 * unit, high / BoltSteps * 1.2f)
+    return (from * wide + lean * boltSpan(wide, high) + jag).coerceIn(wide * 0.04f, wide * 0.96f)
 }
 
 /** Where it is [down] the homescreen, from 0 at the top to 1 on the ground. */
-internal fun boltAt(which: Int, down: Float, wide: Float, unit: Float): Float {
+internal fun boltAt(which: Int, down: Float, wide: Float, high: Float, unit: Float): Float {
     val at = down.coerceIn(0f, 1f) * BoltSteps
     val i = at.toInt().coerceAtMost(BoltSteps - 1)
-    val a = boltStep(which, i, wide, unit)
-    return a + (boltStep(which, i + 1, wide, unit) - a) * (at - i)
+    val a = boltStep(which, i, wide, high, unit)
+    return a + (boltStep(which, i + 1, wide, high, unit) - a) * (at - i)
 }
 
 /** The whole lightning, from the sky to the [ground], with arms that reach for both sides. */
-internal fun boltPath(which: Int, wide: Float, ground: Float, unit: Float, main: Path, arms: Path) {
-    main.moveTo(boltStep(which, 0, wide, unit), -4 * unit)
-    for (i in 1..BoltSteps) main.lineTo(boltStep(which, i, wide, unit), ground * i / BoltSteps)
+internal fun boltPath(which: Int, wide: Float, high: Float, ground: Float, unit: Float, main: Path, arms: Path) {
+    main.moveTo(boltStep(which, 0, wide, high, unit), -4 * unit)
+    for (i in 1..BoltSteps) main.lineTo(boltStep(which, i, wide, high, unit), ground * i / BoltSteps)
     val first = if (chance(which, 27) > 0.5f) 1 else 0
     for ((n, i) in intArrayOf(2, 4, 6, 9, 11, 13).withIndex()) {
         val right = (n + first) % 2 == 0
-        var x = boltStep(which, i, wide, unit)
+        var x = boltStep(which, i, wide, high, unit)
         var y = ground * i / BoltSteps
         // The upper ones go all the way.
-        val reach = (if (right) wide - x else x) * (1.1f - 0.11f * n) * (0.75f + 0.25f * chance(which * 5 + n, 28))
+        val reach = minOf(if (right) wide - x else x, high * 0.45f) * (1.1f - 0.11f * n) * (0.75f + 0.25f * chance(which * 5 + n, 28))
         val steps = 7
         arms.moveTo(x, y)
         for (k in 1..steps) {

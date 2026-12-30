@@ -1,9 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only for TVs, and there's nothing to touch on one. -->
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- The weather, and about where the TV is, only if the user picks that over a city. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- The Wi-Fi's name on the screensaver. Android only tells it to apps that may know the exact location. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Those two would otherwise keep Hearth off TVs without them. -->
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+
+    <!-- To become the TV's screensaver: Google TV has no page to pick one. Only a computer can give this to an app. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
     <!-- Better Together: to find PastaPlayer, open it and control what it plays. -->
     <queries>
@@ -17,6 +34,9 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <package android:name="com.rigatoni534.pastaplayer.tv" />
+        <!-- To still get to Google TV's own homescreen. -->
+        <package android:name="com.google.android.apps.tv.launcherx" />
+        <package android:name="com.google.android.tvlauncher" />
     </queries>
 
     <application
@@ -31,7 +51,7 @@
 
         <!-- The homescreen. LEANBACK_LAUNCHER as well, so it can be opened before it's the default. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".tv.TvActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:clearTaskOnLaunch="true"
@@ -50,6 +70,27 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".settings.SettingsActivity" android:exported="false" />
+        <!-- The Home button. Google TV's homescreen goes before every other one, so without this it opens that. -->
+        <service
+            android:name=".tv.HomeButton"
+            android:exported="false"
+            android:label="@string/home_button"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/home_button" />
+        </service>
+
+        <service
+            android:name=".tv.ScreensaverService"
+            android:exported="true"
+            android:label="@string/screensaver"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

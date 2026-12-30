@@ -279,7 +279,7 @@ class ShapeWeather(private val seconds: FloatState) {
     /** Lightning comes down right here: what's close gets thrown away from it, and everything jumps. */
     private fun strike(floaters: List<Floater>, which: Int, strength: Float) {
         for (f in floaters) {
-            val x = boltAt(which, f.y / high, wide, density)
+            val x = boltAt(which, f.y / high, wide, high, density)
             val side = if (f.x >= x) 1 else -1
             val near = exp(-abs(f.x - x) / (95 * density)) * strength
             f.vx += side * near * 1_150 * density * (if (f.fast) 1.4f else 1f)
@@ -289,7 +289,7 @@ class ShapeWeather(private val seconds: FloatState) {
             f.charge = maxOf(f.charge, near * 1.5f).coerceAtMost(1f)
             if (f.snow > 0.1f) { shed(f, 6); f.snow *= 0.3f }
         }
-        val at = boltAt(which, 1f, wide, density)
+        val at = boltAt(which, 1f, wide, high, density)
         if (pool.mean > 6 * density) {
             pool.splash(at / wide, 34 * density * strength, 3)
             repeat(16) { spawn(at, ground(at), (random.nextFloat() - 0.5f) * 520 * density, -(140 + 330 * random.nextFloat()) * density, 2f, false, null) }
