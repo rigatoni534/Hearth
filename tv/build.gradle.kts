@@ -22,6 +22,7 @@ android {
         versionCode = appCode
         versionName = appVersion
         buildConfigField("String", "PASTAPLAYER", "\"com.rigatoni534.pastaplayer.tv\"")
+        buildConfigField("boolean", "TV", "true")
     }
 
     sourceSets {

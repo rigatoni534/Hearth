@@ -7,10 +7,20 @@
 
     <!-- Better Together: to find PastaPlayer, open it and control what it plays. -->
     <queries>
+        <!-- Every app with an icon, for the grid. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="com.rigatoni534.pastaplayer.tv" />
     </queries>
 
     <application
+        android:name=".HearthApp"
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
         android:banner="@drawable/banner"
@@ -39,5 +49,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".settings.SettingsActivity" android:exported="false" />
     </application>
 </manifest>

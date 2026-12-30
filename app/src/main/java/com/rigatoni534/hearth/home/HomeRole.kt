@@ -84,7 +84,7 @@ private fun roleIntent(context: Context): Intent? {
     return if (roles.isRoleAvailable(RoleManager.ROLE_HOME)) roles.createRequestRoleIntent(RoleManager.ROLE_HOME) else null
 }
 
-private fun openHomeSettings(context: Context) {
+fun openHomeSettings(context: Context) {
     try {
         context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
     } catch (_: ActivityNotFoundException) {

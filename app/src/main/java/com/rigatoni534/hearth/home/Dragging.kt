@@ -1,0 +1,197 @@
+package com.rigatoni534.hearth.home
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.pointerInput
+import com.rigatoni534.hearth.apps.AppEntry
+import com.rigatoni534.hearth.widgets.Adding
+import com.rigatoni534.hearth.widgets.Widgets
+import kotlin.math.roundToInt
+
+/** What's under the finger after it's been held down. */
+sealed interface Lift {
+    /** An app that's still in the tray. */
+    data class InTray(val app: AppEntry, val from: Offset) : Lift
+
+    /** Something over the homescreen, held [grab] from its top left corner. */
+    data class OverHome(
+        val item: HomeItem,
+        val grab: Offset,
+        val from: Offset,
+        /** Not on the homescreen yet. */
+        val new: Boolean,
+        /** What it is, when Android might have to ask something first. */
+        val adding: Adding? = null,
+    ) : Lift
+}
+
+/**
+ * Moving things around. The homescreen watches the finger for the whole screen, so what's lifted stays
+ * with it even when the tray it came from goes away. Every position is in the whole screen's pixels.
+ */
+@Stable
+class Dragging(
+    private val layout: HomeLayout,
+    private val widgets: Widgets,
+    private val closeTray: () -> Unit,
+    private val tick: () -> Unit,
+    private val onAdd: (Adding, HomeItem) -> Unit,
+) {
+    var finger by mutableStateOf(Offset.Zero)
+    var lift by mutableStateOf<Lift?>(null)
+        private set
+
+    /** Where it would land. */
+    var spot by mutableStateOf<HomeItem?>(null)
+        private set
+    var overRemove by mutableStateOf(false)
+        private set
+
+    /** The one that has handles to change its size, or null. */
+    var resizing by mutableStateOf<Long?>(null)
+
+    /** Whether the tray's own order can be changed right now. */
+    var canSort = false
+
+    /** Where the grid and the dock are, and where "Remove" is. */
+    var grid by mutableStateOf(Rect.Zero)
+    var dock by mutableStateOf(Rect.Zero)
+    var removeBelow = 0f
+    private var moved = false
+
+    /** Called while an app moves around in the tray. */
+    var onMoveInTray: ((AppEntry, Offset) -> Unit)? = null
+
+    val cell get() = Size(grid.width / HomeLayout.Columns, grid.height / HomeLayout.Rows)
+    val overHome get() = lift as? Lift.OverHome
+
+    fun rectOf(item: HomeItem): Rect = when (item.place) {
+        HomeItem.Place.Grid -> Rect(grid.topLeft + Offset(item.x * cell.width, item.y * cell.height), Size(item.w * cell.width, item.h * cell.height))
+        HomeItem.Place.Dock -> (dock.width / HomeLayout.DockColumns).let { w -> Rect(Offset(dock.left + item.x * w, dock.top), Size(w, dock.height)) }
+    }
+
+    fun liftFromTray(app: AppEntry) {
+        moved = false
+        lift = Lift.InTray(app, finger)
+        tick()
+    }
+
+    /** Lifts something on the homescreen, or an app that Hearth put in the dock by itself ([new]). */
+    fun liftFromHome(item: HomeItem, new: Boolean = false) {
+        moved = false
+        resizing = null
+        lift = Lift.OverHome(item, finger - rectOf(item).topLeft, finger, new)
+        spot = item
+        tick()
+    }
+
+    /** Lifts something that's being added, by its middle. */
+    fun liftNew(adding: Adding) {
+        val item = widgets.itemFor(adding)
+        moved = true
+        lift = Lift.OverHome(item, Offset(cell.width * item.w / 2, cell.height * item.h / 2), finger, new = true, adding = adding)
+        aim()
+        tick()
+    }
+
+    fun move(to: Offset, slop: Float) {
+        finger = to
+        when (val now = lift) {
+            is Lift.InTray -> when {
+                canSort -> onMoveInTray?.invoke(now.app, to)
+                // Sorted by itself, so there's nowhere else in the tray for it: it's going to the homescreen.
+                (to - now.from).getDistance() > slop -> {
+                    val item = HomeItem(layout.newId(), HomeItem.Kind.App, key = now.app.key)
+                    moved = true
+                    lift = Lift.OverHome(item, Offset(cell.width / 2, cell.height / 2), now.from, new = true)
+                    closeTray()
+                    aim()
+                }
+            }
+            is Lift.OverHome -> {
+                if ((to - now.from).getDistance() > slop) moved = true
+                if (moved) aim()
+            }
+            null -> Unit
+        }
+    }
+
+    private fun aim() {
+        val now = overHome ?: return
+        overRemove = finger.y < removeBelow
+        val aimed = when {
+            overRemove -> null
+            now.item.isIcon && finger.y > dock.top - cell.height / 4 ->
+                layout.spotFor(now.item, HomeItem.Place.Dock, ((finger.x - dock.left) / dock.width * HomeLayout.DockColumns).toInt(), 0)
+            else -> {
+                // By its middle, because something from the dock is another size than a cell.
+                val middle = finger - now.grab + rectOf(now.item).size.let { Offset(it.width / 2, it.height / 2) } - grid.topLeft
+                layout.spotFor(
+                    now.item, HomeItem.Place.Grid,
+                    (middle.x / cell.width - now.item.w / 2f).roundToInt(), (middle.y / cell.height - now.item.h / 2f).roundToInt(),
+                )
+            }
+        }
+        if (aimed != spot) {
+            if (aimed != null) tick()
+            spot = aimed
+        }
+    }
+
+    fun drop() {
+        when (val now = lift) {
+            is Lift.OverHome -> when {
+                // Held and let go again: that's for changing its size.
+                !moved && !now.new -> if (widgets.limits(now.item).any) resizing = now.item.id
+                overRemove -> if (!now.new) widgets.remove(now.item)
+                else -> spot?.let { if (now.adding != null) onAdd(now.adding, it) else layout.place(it) }
+            }
+            is Lift.InTray -> if (canSort) layout.save()
+            null -> Unit
+        }
+        cancel()
+    }
+
+    fun cancel() {
+        lift = null
+        spot = null
+        overRemove = false
+    }
+}
+
+/**
+ * Calls [onHold] when a finger rests here for a while, also on top of buttons. Something in there that takes
+ * the finger, like a seek bar, comes first, unless it's another app's widget ([always]): those take everything.
+ */
+fun Modifier.holdToLift(key: Any?, always: Boolean = false, onHold: () -> Unit): Modifier = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val held = try {
+            withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                var still = true
+                while (still) {
+                    // Last in line, to see whether something else took the finger.
+                    val change = awaitPointerEvent(PointerEventPass.Final).changes.singleOrNull { it.id == down.id }
+                    // The touch itself doesn't count: the button that's held always takes that.
+                    val taken = !always && change != null && change.isConsumed && change.previousPressed
+                    still = change != null && change.pressed && !taken &&
+                        (change.position - down.position).getDistance() < viewConfiguration.touchSlop
+                }
+            }
+            false
+        } catch (_: PointerEventTimeoutCancellationException) {
+            true
+        }
+        if (held) onHold()
+    }
+}

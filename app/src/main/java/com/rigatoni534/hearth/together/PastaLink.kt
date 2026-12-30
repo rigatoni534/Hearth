@@ -38,7 +38,18 @@ sealed interface LyricLine {
     /** Still looking, or there's nothing to say. */
     data object Quiet : LyricLine
     /** The line being sung ([line] is blank before the first one and in a break) and the one after it. */
-    data class Synced(val index: Int, val line: String, val next: String?) : LyricLine
+    data class Synced(
+        val index: Int,
+        val line: String,
+        val next: String?,
+        /** When each word is sung, from PastaPlayers that tell. */
+        val words: List<Word> = emptyList(),
+        /** How much early words light up, in ms. */
+        val lead: Long = 0,
+    ) : LyricLine
+
+    /** Characters [from] until [to] of the line, sung from [startMs] to [endMs] of the song. */
+    data class Word(val from: Int, val to: Int, val startMs: Long, val endMs: Long)
     data object None : LyricLine
     /** It has lyrics, but they don't say when each line is sung. */
     data object Untimed : LyricLine
@@ -285,11 +296,34 @@ class PastaLink(private val context: Context, private val scope: CoroutineScope)
     }
 
     private fun readLyrics(b: Bundle): LyricLine = when (b.getString("state")) {
-        "synced" -> LyricLine.Synced(b.getInt("index", -1), b.getString("line").orEmpty(), b.getString("next_line"))
+        "synced" -> {
+            val line = b.getString("line").orEmpty()
+            LyricLine.Synced(b.getInt("index", -1), line, b.getString("next_line"), readWords(b, line), b.getLong("word_lead_ms"))
+        }
         "none" -> LyricLine.None
         "unsynced" -> LyricLine.Untimed
         "off" -> LyricLine.Off
         else -> LyricLine.Quiet
+    }
+
+    private fun readWords(b: Bundle, line: String): List<LyricLine.Word> {
+        val from = b.getIntArray("word_from") ?: return emptyList()
+        val to = b.getIntArray("word_to") ?: return emptyList()
+        val start = b.getLongArray("word_start_ms") ?: return emptyList()
+        val end = b.getLongArray("word_end_ms") ?: return emptyList()
+        if (to.size != from.size || start.size != from.size || end.size != from.size) return emptyList()
+        val fine = from.indices.filter { from[it] in 0 until to[it] && to[it] <= line.length }
+        val taken = BooleanArray(line.length)
+        for (i in fine) taken.fill(true, from[i], to[i])
+        // Brackets and commas belong to no word. They light up with the one they're stuck to.
+        fun free(at: Int) = at in line.indices && !taken[at] && !line[at].isWhitespace()
+        return fine.map { i ->
+            var a = from[i]
+            var b = to[i]
+            while (free(a - 1)) taken[--a] = true
+            while (free(b)) taken[b++] = true
+            LyricLine.Word(a, b, start[i], end[i])
+        }
     }
 
     private companion object {

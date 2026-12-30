@@ -4,7 +4,7 @@ plugins {
 }
 
 /** The version, for the TV app and the release workflow too. A release also needs release-notes/v<version>.md. */
-val appVersion = "0.1.0"
+val appVersion = "0.0.0"
 
 android {
     namespace = "com.rigatoni534.hearth"
@@ -20,6 +20,7 @@ android {
         versionName = appVersion
         // The PastaPlayer it talks to (Better Together): the TV has its own.
         buildConfigField("String", "PASTAPLAYER", "\"com.rigatoni534.pastaplayer\"")
+        buildConfigField("boolean", "TV", "false")
     }
 
     buildTypes {

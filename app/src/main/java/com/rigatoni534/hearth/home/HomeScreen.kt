@@ -2,21 +2,39 @@
 
 package com.rigatoni534.hearth.home
 
+import android.content.Intent
+import android.util.SizeF
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -24,55 +42,263 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.rigatoni534.hearth.hearth
+import com.rigatoni534.hearth.panels.AddWidget
+import com.rigatoni534.hearth.panels.HoldMenu
+import com.rigatoni534.hearth.panels.Wallpapers
+import com.rigatoni534.hearth.settings.SettingsActivity
 import com.rigatoni534.hearth.shapes.BouncingShapes
-import com.rigatoni534.hearth.shapes.ExpressiveConfig
-import com.rigatoni534.hearth.together.BetterWidget
+import com.rigatoni534.hearth.shapes.ShapeReact
 import com.rigatoni534.hearth.together.PastaLink
 import com.rigatoni534.hearth.ui.frosted
 import com.rigatoni534.hearth.ui.rememberFrost
 
+/** What's open over the homescreen. */
+sealed interface Panel {
+    data class Menu(val at: Offset) : Panel
+    data object Wallpapers : Panel
+    data object AddWidget : Panel
+}
+
+/** [homePresses] goes up when the home button is pressed while Hearth is already in front. */
 @Composable
-fun HomeScreen(pasta: PastaLink) {
+fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Panel?) -> Unit) {
+    val context = LocalContext.current
+    val hearth = context.hearth
+    val activity = LocalActivity.current
+    val layout = hearth.layout
+    val apps = hearth.apps
+    val prefs = hearth.prefs
     val role = rememberHomeRole()
     val motion = MaterialTheme.motionScheme
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val slop = LocalViewConfiguration.current.touchSlop
+    val tick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    val tray = remember { TrayState(scope, motion.defaultSpatialSpec()) }
+    val dragging = remember {
+        Dragging(layout, hearth.widgets, tray::close, tick) { adding, spot -> activity?.let { hearth.widgets.add(it, adding, spot) } }
+    }
     // The shapes rest while something else is in front.
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    var starts by remember { mutableIntStateOf(0) }
 
     // There's nothing behind a homescreen to go back to.
     BackHandler(enabled = role.held) { }
+    BackHandler(enabled = dragging.resizing != null) { dragging.resizing = null }
+    BackHandler(enabled = tray.wanted) { tray.close() }
+    LaunchedEffect(homePresses) {
+        if (homePresses > 0) {
+            tray.close()
+            dragging.resizing = null
+        }
+    }
+    LifecycleStartEffect(tray) {
+        starts++
+        hearth.widgets.start()
+        onStopOrDispose {
+            hearth.widgets.stop()
+            // After opening an app, home is home again.
+            dragging.cancel()
+            dragging.resizing = null
+            tray.closeNow()
+        }
+    }
+    LaunchedEffect(layout.items, apps.apps, prefs.suggestions, starts) { hearth.picks.refresh() }
+    LaunchedEffect(layout.items, role.held) { hearth.shortcuts.load(layout.items.filter { it.kind == HomeItem.Kind.Shortcut }.map { it.key }) }
 
     val frost = rememberFrost()
-    Box(Modifier.fillMaxSize()) {
+    val away by animateFloatAsState(if (panel is Panel.Wallpapers) 0f else 1f, motion.defaultEffectsSpec(), label = "away")
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { tray.height = it.height.toFloat().coerceAtLeast(1f) }
+            .pointerInput(dragging) {
+                awaitPointerEventScope {
+                    while (true) {
+                        // Before anything else sees it, so what's lifted has the finger to itself.
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.first()
+                        when {
+                            dragging.lift == null -> {
+                                if (change.pressed) dragging.finger = change.position
+                                // React wakes up wherever it's touched.
+                                if (event.type == PointerEventType.Press) ShapeReact.pulse(change.position.x, change.position.y)
+                                continue
+                            }
+                            event.changes.any { it.pressed } -> dragging.move(change.position, slop)
+                            // Android took the gesture away.
+                            change.isConsumed -> dragging.cancel()
+                            else -> dragging.drop()
+                        }
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            }
+            .draggable(
+                rememberDraggableState { tray.drag(it) },
+                Orientation.Vertical,
+                enabled = panel == null && dragging.resizing == null,
+                onDragStopped = { tray.letGo(it) },
+            ),
+    ) {
+        // Where everything goes: the grid, then the dock, then the search bar.
+        val density = LocalDensity.current
+        val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+        val width = maxWidth
+        val height = maxHeight
+        val searchTop = height - bars.calculateBottomPadding() - 12.dp - BarHeight
+        val dockTop = searchTop - 12.dp - DockHeight
+        val gridTop = bars.calculateTopPadding() + 8.dp
+        with(density) {
+            val side = 12.dp.toPx()
+            val grid = Rect(side, gridTop.toPx(), width.toPx() - side, (dockTop - 8.dp).toPx())
+            val dock = Rect(side + 4.dp.toPx(), dockTop.toPx(), width.toPx() - side - 4.dp.toPx(), (dockTop + DockHeight).toPx())
+            SideEffect {
+                dragging.grid = grid
+                dragging.dock = dock
+                hearth.widgets.cell = SizeF(grid.width / HomeLayout.Columns / density.density, grid.height / HomeLayout.Rows / density.density)
+            }
+        }
+
         BouncingShapes(
-            Modifier.fillMaxSize().then(if (frost != null) Modifier.layerBackdrop(frost) else Modifier).background(MaterialTheme.colorScheme.surface),
+            Modifier
+                .fillMaxSize()
+                .holdToLift(Unit) {
+                    tick()
+                    onPanel(Panel.Menu(dragging.finger))
+                }
+                .then(if (frost != null) Modifier.layerBackdrop(frost) else Modifier)
+                .background(MaterialTheme.colorScheme.surface),
             interactive = true,
-            onPoke = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) },
-            config = ExpressiveConfig.Home,
+            onPoke = tick,
+            motion = prefs.wallpaper,
+            config = prefs.tuning(prefs.wallpaper),
             running = state.isAtLeast(Lifecycle.State.RESUMED),
         )
-        Column(
-            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp).widthIn(max = 480.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // Makes room for the tray, or for a look at the wallpaper.
+                    alpha = (1f - tray.open * 2f).coerceIn(0f, 1f) * away.coerceIn(0f, 1f)
+                    scaleX = 1f - tray.open * 0.08f
+                    scaleY = scaleX
+                }
+                .then(if (tray.wanted || panel != null) Modifier.clearAndSetSemantics { } else Modifier),
         ) {
+            Box(Modifier.padding(horizontal = 16.dp).offset(y = dockTop).fillMaxWidth().height(DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
+            SearchBar(hearth.search, apps, frost, Modifier.padding(horizontal = 16.dp).offset(y = searchTop))
+            HomeItems(dragging, pasta, frost)
             AnimatedVisibility(
                 visible = !role.held,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = height - dockTop + 8.dp),
                 enter = scaleIn(motion.defaultSpatialSpec(), initialScale = 0.9f) + fadeIn(motion.defaultEffectsSpec()),
                 exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.9f) + fadeOut(motion.fastEffectsSpec()),
             ) { SetAsHome(frost, role.ask) }
-            BetterWidget(pasta, frost)
         }
+        RemoveTarget(dragging, frost, Modifier.align(Alignment.TopCenter))
+        AppTray(tray, dragging, frost)
+        (dragging.lift as? Lift.InTray)?.let { LiftedIcon(it, dragging) }
+        when (panel) {
+            is Panel.Menu -> HoldMenu(
+                panel.at, frost,
+                onSettings = {
+                    onPanel(null)
+                    context.startActivity(Intent(context, SettingsActivity::class.java))
+                },
+                onWidget = { onPanel(Panel.AddWidget) },
+                onWallpapers = { onPanel(Panel.Wallpapers) },
+                onClose = { onPanel(null) },
+            )
+            Panel.Wallpapers -> Wallpapers(prefs, frost) { onPanel(null) }
+            Panel.AddWidget -> AddWidget(frost, onAdd = { adding -> activity?.let { hearth.widgets.add(it, adding) } }, onHold = dragging::liftNew) { onPanel(null) }
+            null -> Unit
+        }
+    }
+}
+
+private val DockHeight = 80.dp
+
+/** An app that's held in the tray, under the finger. */
+@Composable
+private fun LiftedIcon(lift: Lift.InTray, dragging: Dragging) {
+    val motion = MaterialTheme.motionScheme
+    val grown = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { grown.animateTo(1.15f, motion.fastSpatialSpec()) }
+    IconImage(
+        lift.app,
+        Modifier
+            .offset { IntOffset((dragging.finger.x - IconSize.toPx() / 2).toInt(), (dragging.finger.y - IconSize.toPx() / 2).toInt()) }
+            .graphicsLayer {
+                scaleX = grown.value
+                scaleY = grown.value
+            },
+    )
+}
+
+/** Drop something here to take it off the homescreen. */
+@Composable
+private fun RemoveTarget(dragging: Dragging, frost: Backdrop?, modifier: Modifier = Modifier) {
+    val motion = MaterialTheme.motionScheme
+    val scheme = MaterialTheme.colorScheme
+    val lift = dragging.overHome
+    // What it says stays while it goes away.
+    var new by remember { mutableStateOf(false) }
+    if (lift != null) new = lift.new
+    AnimatedVisibility(
+        visible = lift != null,
+        modifier = modifier.statusBarsPadding().padding(top = 8.dp).onGloballyPositioned { dragging.removeBelow = it.positionInRoot().y + it.size.height },
+        enter = slideInVertically(motion.defaultSpatialSpec()) { -it * 2 } + fadeIn(motion.defaultEffectsSpec()),
+        exit = slideOutVertically(motion.fastSpatialSpec()) { -it * 2 } + fadeOut(motion.fastEffectsSpec()),
+    ) {
+        val over = dragging.overRemove
+        val scale by animateFloatAsState(if (over) 1.15f else 1f, motion.fastSpatialSpec(), label = "remove")
+        Text(
+            if (new) "Cancel" else "Remove",
+            style = MaterialTheme.typography.titleMediumEmphasized,
+            color = if (over) scheme.onError else scheme.onErrorContainer,
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .frosted(if (over) null else frost, CircleShape, if (over) scheme.error else scheme.errorContainer)
+                .padding(horizontal = 28.dp, vertical = 14.dp),
+        )
     }
 }
 
