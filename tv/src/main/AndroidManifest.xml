@@ -5,6 +5,10 @@
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
+    <!-- To update itself, once the user allows that in Android's settings. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!-- Better Together: to find PastaPlayer, open it and control what it plays. -->
     <queries>
         <!-- Every app with an icon, for the grid. -->
@@ -51,5 +55,12 @@
         </activity>
 
         <activity android:name=".settings.SettingsActivity" android:exported="false" />
+
+        <!-- For a computer, to move Hearth's settings to one that's signed with another key. DUMP is adb's. -->
+        <provider
+            android:name=".update.Moving"
+            android:authorities="${applicationId}.moving"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

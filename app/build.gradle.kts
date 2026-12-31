@@ -21,6 +21,8 @@ android {
         // The PastaPlayer it talks to (Better Together): the TV has its own.
         buildConfigField("String", "PASTAPLAYER", "\"com.rigatoni534.pastaplayer\"")
         buildConfigField("boolean", "TV", "false")
+        // Where new versions are looked for.
+        buildConfigField("String", "UPDATES", "\"https://api.github.com/repos/rigatoni534/Hearth/releases?per_page=10\"")
     }
 
     buildTypes {

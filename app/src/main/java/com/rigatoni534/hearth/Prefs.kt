@@ -67,6 +67,12 @@ class Prefs(context: Context) {
     /** A tap when shapes bump, as strong as they squish. */
     var bounceHaptics by flag("bounce_haptics", true)
 
+    /** Look for a new Hearth every now and then. */
+    var updatesAlone by flag("updates_alone", true)
+
+    /** The version the user didn't want yet. It's still in the settings. */
+    var updateLater by saved("update_later", "", { it }) { it }
+
     /** Each wallpaper is tuned on its own. */
     private var tuned by saved("wallpaper_tuning", emptyMap<String, String>(), { m -> m.entries.joinToString(";") { "${it.key}=${it.value}" } }) { text ->
         text.split(';').filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }

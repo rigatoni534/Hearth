@@ -24,16 +24,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -50,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -74,6 +78,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -95,7 +100,9 @@ import com.rigatoni534.hearth.shapes.ShapeWeather
 import com.rigatoni534.hearth.together.PastaLink
 import com.rigatoni534.hearth.ui.Feel
 import com.rigatoni534.hearth.ui.frosted
+import com.rigatoni534.hearth.ui.isTablet
 import com.rigatoni534.hearth.ui.rememberFrost
+import com.rigatoni534.hearth.update.UpdateCard
 import com.rigatoni534.hearth.weather.Effects
 import com.rigatoni534.hearth.weather.Forecast
 import com.rigatoni534.hearth.weather.Season
@@ -108,6 +115,7 @@ import com.rigatoni534.hearth.weather.sceneFor
 import com.rigatoni534.hearth.weather.weatherEffects
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What's open over the homescreen. */
@@ -136,9 +144,11 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
     val slop = LocalViewConfiguration.current.touchSlop
     val tick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
     val tray = remember { TrayState(scope, motion.defaultSpatialSpec()) }
+    val pages = remember { Pages(layout, scope, motion.defaultSpatialSpec()) }
     val dragging = remember {
-        Dragging(layout, hearth.widgets, tray::close, tick) { adding, spot -> activity?.let { hearth.widgets.add(it, adding, spot) } }
+        Dragging(layout, hearth.widgets, pages, tray::close, tick) { adding, spot -> activity?.let { hearth.widgets.add(it, adding, spot) } }
     }
+    val tablet = isTablet()
     // The shapes rest while something else is in front.
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var starts by remember { mutableIntStateOf(0) }
@@ -149,8 +159,23 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
     BackHandler(enabled = tray.wanted) { tray.close() }
     LaunchedEffect(homePresses) {
         if (homePresses > 0) {
+            // First back to the page, then to the first one.
+            if (!tray.wanted) pages.goTo(0)
             tray.close()
             dragging.resizing = null
+        }
+    }
+    // Something new shows itself.
+    val known = remember { layout.added }
+    LaunchedEffect(layout.added) { layout.added?.takeIf { it != known && it.place == HomeItem.Place.Grid }?.let { pages.goTo(it.page) } }
+    LaunchedEffect(pages.count) { if (pages.wanted > pages.count - 1) pages.goTo(pages.count - 1) }
+    // Something that's held at the side goes on to the next page.
+    LaunchedEffect(dragging.side) {
+        val side = dragging.side
+        while (side != 0) {
+            delay(600)
+            if (!pages.turn(side)) break
+            dragging.aim()
         }
     }
     LifecycleStartEffect(tray) {
@@ -164,8 +189,14 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             tray.closeNow()
         }
     }
-    LaunchedEffect(layout.items, apps.apps, prefs.suggestions, starts) { hearth.picks.refresh() }
+    LaunchedEffect(layout.items, layout.size, apps.apps, prefs.suggestions, starts) { hearth.picks.refresh() }
     LaunchedEffect(layout.items, role.held) { hearth.shortcuts.load(layout.items.filter { it.kind == HomeItem.Kind.Shortcut }.map { it.key }) }
+
+    val updates = hearth.updates
+    LifecycleResumeEffect(updates) {
+        updates.back()
+        onPauseOrDispose { }
+    }
 
     // The weather's only asked for while something shows it.
     val weather = hearth.weather
@@ -200,7 +231,10 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .onSizeChanged { tray.height = it.height.toFloat().coerceAtLeast(1f) }
+            .onSizeChanged {
+                tray.height = it.height.toFloat().coerceAtLeast(1f)
+                pages.width = it.width.toFloat().coerceAtLeast(1f)
+            }
             .pointerInput(dragging) {
                 awaitPointerEventScope {
                     while (true) {
@@ -228,24 +262,37 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
                 Orientation.Vertical,
                 enabled = panel == null && dragging.resizing == null,
                 onDragStopped = { tray.letGo(it) },
+            )
+            .draggable(
+                rememberDraggableState { pages.drag(it) },
+                Orientation.Horizontal,
+                enabled = panel == null && dragging.resizing == null && !tray.wanted,
+                onDragStopped = { pages.letGo(it) },
             ),
     ) {
-        // Where everything goes: the grid, then the dock, then the search bar.
+        // Where everything goes: the grid, then the dock, then the search bar. On a tablet those two are next to each other.
         val density = LocalDensity.current
         val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
         val width = maxWidth
         val height = maxHeight
-        val searchTop = height - bars.calculateBottomPadding() - 12.dp - BarHeight
-        val dockTop = searchTop - 12.dp - DockHeight
+        val side = if (tablet) 24.dp else 16.dp
+        val low = height - bars.calculateBottomPadding() - 12.dp
+        val dockWidth = if (tablet) minOf(DockPlace * layout.size.dock + 8.dp, (width - side * 2) * 0.64f) else width - side * 2
+        val dockLeft = width - side - dockWidth
+        val dockTop = low - DockHeight - if (tablet) 0.dp else BarHeight + 12.dp
+        val searchTop = if (tablet) dockTop + (DockHeight - BarHeight) / 2 else low - BarHeight
+        val searchWidth = if (tablet) dockLeft - side - 16.dp else dockWidth
         val gridTop = bars.calculateTopPadding() + 8.dp
         with(density) {
-            val side = 12.dp.toPx()
-            val grid = Rect(side, gridTop.toPx(), width.toPx() - side, (dockTop - 8.dp).toPx())
-            val dock = Rect(side + 4.dp.toPx(), dockTop.toPx(), width.toPx() - side - 4.dp.toPx(), (dockTop + DockHeight).toPx())
+            // Things in there have some room around them already.
+            val gridSide = (side - 4.dp).toPx()
+            val grid = Rect(gridSide, gridTop.toPx(), width.toPx() - gridSide, (dockTop - DotsHeight).toPx())
+            val dock = Rect((dockLeft + 4.dp).toPx(), dockTop.toPx(), (dockLeft + dockWidth - 4.dp).toPx(), (dockTop + DockHeight).toPx())
             SideEffect {
                 dragging.grid = grid
                 dragging.dock = dock
-                hearth.widgets.cell = SizeF(grid.width / HomeLayout.Columns / density.density, grid.height / HomeLayout.Rows / density.density)
+                dragging.edge = 28.dp.toPx()
+                hearth.widgets.cell = SizeF(grid.width / layout.size.columns / density.density, grid.height / layout.size.rows / density.density)
             }
         }
 
@@ -286,15 +333,22 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
                 }
                 .then(if (tray.wanted || panel != null) Modifier.clearAndSetSemantics { } else Modifier),
         ) {
-            Box(Modifier.padding(horizontal = 16.dp).offset(y = dockTop).fillMaxWidth().height(DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
-            SearchBar(hearth.search, apps, frost, Modifier.padding(horizontal = 16.dp).offset(y = searchTop))
-            HomeItems(dragging, pasta, frost, seconds, { onPanel(Panel.Forecast()) })
+            Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(dockLeft, dockTop).size(dockWidth, DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
+            SearchBar(hearth.search, apps, frost, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(side, searchTop).width(searchWidth))
+            if (pages.count > 1) PageDots(pages, Modifier.align(Alignment.TopCenter).offset(y = dockTop - DotsHeight + (DotsHeight - 8.dp) / 2))
+            HomeItems(dragging, pages, pasta, frost, seconds, { onPanel(Panel.Forecast()) })
             AnimatedVisibility(
                 visible = !role.held,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = height - dockTop + 8.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).padding(horizontal = 16.dp).padding(bottom = height - dockTop + DotsHeight),
                 enter = scaleIn(motion.defaultSpatialSpec(), initialScale = 0.9f) + fadeIn(motion.defaultEffectsSpec()),
                 exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.9f) + fadeOut(motion.fastEffectsSpec()),
             ) { SetAsHome(frost, role.ask) }
+            AnimatedVisibility(
+                visible = role.held && updates.offers,
+                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).padding(horizontal = 16.dp).padding(bottom = height - dockTop + DotsHeight),
+                enter = scaleIn(motion.defaultSpatialSpec(), initialScale = 0.9f) + fadeIn(motion.defaultEffectsSpec()),
+                exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.9f) + fadeOut(motion.fastEffectsSpec()),
+            ) { UpdateCard(updates, frost, onLater = updates::later) }
         }
         RemoveTarget(dragging, frost, Modifier.align(Alignment.TopCenter))
         AppTray(tray, dragging, frost)
@@ -319,6 +373,12 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
 }
 
 private val DockHeight = 72.dp
+
+/** One place in a tablet's dock. */
+private val DockPlace = 72.dp
+
+/** Between the grid and the dock, for the pages' dots. */
+private val DotsHeight = 20.dp
 
 /** The weather for the whole homescreen, in a colour that can be seen on it. */
 @Composable

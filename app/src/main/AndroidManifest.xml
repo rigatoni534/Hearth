@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- To update itself, once the user allows that in Android's settings. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <queries>
         <!-- Every app with an icon, for the tray, and every app with widgets. -->
         <intent>
@@ -65,5 +69,12 @@
             android:exported="false"
             android:label="Hearth settings"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+
+        <!-- For a computer, to move Hearth's settings to one that's signed with another key. DUMP is adb's. -->
+        <provider
+            android:name=".update.Moving"
+            android:authorities="${applicationId}.moving"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

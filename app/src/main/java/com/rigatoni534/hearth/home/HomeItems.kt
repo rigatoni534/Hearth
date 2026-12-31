@@ -22,10 +22,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,10 +41,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -59,12 +65,13 @@ import com.rigatoni534.hearth.widgets.WidgetPreview
 import com.rigatoni534.hearth.widgets.WidgetView
 import kotlin.math.roundToInt
 
-/** Everything on the 4 by 6 grid and in the dock. What's in between lets touches through to the shapes. */
+/** Everything on the pages and in the dock. What's in between lets touches through to the shapes. */
 @Composable
-fun HomeItems(dragging: Dragging, pasta: PastaLink, frost: Backdrop?, seconds: FloatState, onWeather: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeItems(dragging: Dragging, pages: Pages, pasta: PastaLink, frost: Backdrop?, seconds: FloatState, onWeather: () -> Unit, modifier: Modifier = Modifier) {
     val hearth = LocalContext.current.hearth
     val layout = hearth.layout
     val lift = dragging.overHome
+    val still = remember { mutableFloatStateOf(0f) }
     Box(modifier.fillMaxSize()) {
         dragging.spot?.let { spot -> if (lift != null) SpotOutline(spot, dragging, hearth) }
 
@@ -73,13 +80,13 @@ fun HomeItems(dragging: Dragging, pasta: PastaLink, frost: Backdrop?, seconds: F
             val entry = hearth.apps.find(app)
             if (entry != null && lift?.item?.key != app) {
                 val item = HomeItem(-1L - slot, HomeItem.Kind.App, x = slot, key = app, place = HomeItem.Place.Dock)
-                Placed(item, dragging, lifted = false) {
+                Placed(item, dragging, pages, lifted = false) {
                     val own = { layout.newId().let { item.copy(id = it) } }
                     AppIcon(
                         entry, { view, from -> hearth.apps.open(entry, view, from) },
                         onHold = { dragging.liftFromHome(own(), new = true) },
                         action = "Keep in the dock", onAction = { layout.place(own()) },
-                        modifier = Modifier.fillMaxSize(), named = false, suggested = true, size = DockIconSize,
+                        modifier = Modifier.fillMaxSize(), named = false, suggested = true, size = sizeIn(item.place, dragging, false),
                     )
                 }
             }
@@ -87,7 +94,10 @@ fun HomeItems(dragging: Dragging, pasta: PastaLink, frost: Backdrop?, seconds: F
 
         val shown = if (lift?.new == true) layout.items + lift.item else layout.items
         for (item in shown) key(item.id) {
-            Placed(item, dragging, lifted = lift?.item?.id == item.id) { Content(item, dragging, hearth, pasta, frost, lift, seconds, onWeather) }
+            val lifted = lift?.item?.id == item.id
+            // The weather only moves on the page that's there to see.
+            val seen by remember(item.page, item.place) { derivedStateOf { item.place == HomeItem.Place.Dock || pages.shows(item.page) } }
+            Placed(item, dragging, pages, lifted) { Content(item, dragging, hearth, pasta, frost, lift, if (seen || lifted) seconds else still, onWeather) }
         }
         dragging.resizing?.let { id -> layout.items.firstOrNull { it.id == id }?.let { Resizer(it, dragging, hearth) } }
     }
@@ -102,11 +112,11 @@ private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, pasta
     val actions = Modifier.semantics { customActions = listOf(CustomAccessibilityAction("Remove") { remove(); true }) }
     when (item.kind) {
         HomeItem.Kind.App -> hearth.apps.find(item.key)?.let { app ->
-            AppIcon(app, { view, from -> hearth.apps.open(app, view, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place))
+            AppIcon(app, { view, from -> hearth.apps.open(app, view, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place, dragging, named))
         }
         HomeItem.Kind.Shortcut -> {
             val entry = hearth.shortcuts.find(item.key, item.label)
-            AppIcon(entry, { _, from -> hearth.shortcuts.open(entry, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place))
+            AppIcon(entry, { _, from -> hearth.shortcuts.open(entry, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place, dragging, named))
         }
         HomeItem.Kind.Better -> {
             val held = actions.holdToLift(item, onHold = hold).padding(4.dp)
@@ -120,27 +130,55 @@ private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, pasta
     }
 }
 
-private fun sizeIn(place: HomeItem.Place) = if (place == HomeItem.Place.Dock) DockIconSize else IconSize
+/** How big icons are: the usual, or less when that many don't fit. */
+@Composable
+private fun sizeIn(place: HomeItem.Place, dragging: Dragging, named: Boolean): Dp = with(LocalDensity.current) {
+    if (place == HomeItem.Place.Dock) (dragging.dock.width / LocalContext.current.hearth.layout.size.dock).toDp().minus(8.dp).coerceIn(28.dp, DockIconSize)
+    else {
+        val name = if (named) MaterialTheme.typography.labelMedium.lineHeight.toDp() + 10.dp else 8.dp
+        minOf(dragging.cell.width.toDp() - 12.dp, dragging.cell.height.toDp() - name).coerceIn(28.dp, IconSize)
+    }
+}
 
 /** Something in its place, or following the finger while it's [lifted]. It springs to wherever it belongs next. */
 @Composable
-private fun Placed(item: HomeItem, dragging: Dragging, lifted: Boolean, content: @Composable () -> Unit) {
+private fun Placed(item: HomeItem, dragging: Dragging, pages: Pages, lifted: Boolean, content: @Composable () -> Unit) {
     val motion = MaterialTheme.motionScheme
     val home = dragging.rectOf(item)
     if (home.isEmpty) return
     fun held() = dragging.overHome?.let { dragging.finger - it.grab }
     val at = remember { Animatable(if (lifted) held() ?: home.topLeft else home.topLeft, Offset.VectorConverter) }
     val size = remember { Animatable(home.size, Size.VectorConverter) }
-    LaunchedEffect(lifted, home.topLeft) {
-        if (lifted) snapshotFlow { held() }.collect { if (it != null) at.snapTo(it) }
-        else at.animateTo(home.topLeft, motion.defaultSpatialSpec())
+    val paged = item.place == HomeItem.Place.Grid
+    fun shift() = if (paged) Offset(pages.shift(item.page), 0f) else Offset.Zero
+    // While it's held it belongs to the screen, and not to a page that can move away.
+    var loose by remember { mutableStateOf(lifted) }
+    LaunchedEffect(lifted, home.topLeft, item.page, paged) {
+        if (lifted) {
+            if (!loose) at.snapTo(at.value + shift())
+            loose = true
+            snapshotFlow { held() }.collect { if (it != null) at.snapTo(it) }
+        } else {
+            if (loose) at.snapTo(at.value - shift())
+            loose = false
+            at.animateTo(home.topLeft, motion.defaultSpatialSpec())
+        }
     }
     LaunchedEffect(home.size) { size.animateTo(home.size, motion.defaultSpatialSpec()) }
     val grown by animateFloatAsState(if (lifted) 1.1f else 1f, motion.fastSpatialSpec(), label = "lift")
     Box(
         Modifier
             .zIndex(if (lifted || at.isRunning) 1f else 0f)
-            .offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }
+            .layout { measurable, limits ->
+                val p = measurable.measure(limits)
+                layout(p.width, p.height) {
+                    // On a page that's away it isn't there at all, so it doesn't take any drawing.
+                    if (loose || !paged || pages.shows(item.page)) {
+                        val to = if (loose) at.value else at.value + shift()
+                        p.placeWithLayer(to.x.roundToInt(), to.y.roundToInt())
+                    }
+                }
+            }
             .exactly { size.value }
             .graphicsLayer {
                 // Wide things grow less, so they don't leave the screen.
@@ -184,7 +222,7 @@ private fun SpotOutline(spot: HomeItem, dragging: Dragging, hearth: HearthApp) {
     Box(Modifier.offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }.exactly { home.size }) {
         if (spot.isIcon) {
             val named = spot.place == HomeItem.Place.Grid && hearth.prefs.appNames
-            IconAndName(if (named) "" else null, Modifier.fillMaxSize()) { Box(Modifier.size(sizeIn(spot.place)).outlined(color, IconShape, 4.dp)) }
+            IconAndName(if (named) "" else null, Modifier.fillMaxSize()) { Box(Modifier.size(sizeIn(spot.place, dragging, named)).outlined(color, IconShape, 4.dp)) }
         } else {
             Box(Modifier.fillMaxSize().padding(4.dp).outlined(color, RoundedCornerShape(28.dp), 4.dp))
         }
@@ -214,20 +252,20 @@ private fun Resizer(item: HomeItem, dragging: Dragging, hearth: HearthApp) {
     Box(Modifier.zIndex(3f).offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }.exactly { size.value }) {
         Box(Modifier.fillMaxSize().padding(4.dp).outlined(color, RoundedCornerShape(28.dp), 4.dp))
         if (limits.w.first != limits.w.last) {
-            Handle(item, dragging, hearth, color, Alignment.CenterStart) { from, by, cell -> side(from, limits, left = (by.x / cell.width).roundToInt()) }
-            Handle(item, dragging, hearth, color, Alignment.CenterEnd) { from, by, cell -> side(from, limits, right = (by.x / cell.width).roundToInt()) }
+            Handle(item, dragging, hearth, color, Alignment.CenterStart) { from, by, cell -> side(from, limits, hearth.layout.size, left = (by.x / cell.width).roundToInt()) }
+            Handle(item, dragging, hearth, color, Alignment.CenterEnd) { from, by, cell -> side(from, limits, hearth.layout.size, right = (by.x / cell.width).roundToInt()) }
         }
         if (limits.h.first != limits.h.last) {
-            Handle(item, dragging, hearth, color, Alignment.TopCenter) { from, by, cell -> side(from, limits, top = (by.y / cell.height).roundToInt()) }
-            Handle(item, dragging, hearth, color, Alignment.BottomCenter) { from, by, cell -> side(from, limits, bottom = (by.y / cell.height).roundToInt()) }
+            Handle(item, dragging, hearth, color, Alignment.TopCenter) { from, by, cell -> side(from, limits, hearth.layout.size, top = (by.y / cell.height).roundToInt()) }
+            Handle(item, dragging, hearth, color, Alignment.BottomCenter) { from, by, cell -> side(from, limits, hearth.layout.size, bottom = (by.y / cell.height).roundToInt()) }
         }
     }
 }
 
 /** [from] with its sides moved by this many cells, as far as [limits] and the grid let it. */
-private fun side(from: HomeItem, limits: com.rigatoni534.hearth.widgets.Widgets.Limits, left: Int = 0, top: Int = 0, right: Int = 0, bottom: Int = 0): HomeItem {
-    val w = (from.w - left + right).coerceIn(limits.w.first, minOf(limits.w.last, if (left != 0) from.x + from.w else HomeLayout.Columns - from.x))
-    val h = (from.h - top + bottom).coerceIn(limits.h.first, minOf(limits.h.last, if (top != 0) from.y + from.h else HomeLayout.Rows - from.y))
+private fun side(from: HomeItem, limits: com.rigatoni534.hearth.widgets.Widgets.Limits, size: GridSize, left: Int = 0, top: Int = 0, right: Int = 0, bottom: Int = 0): HomeItem {
+    val w = (from.w - left + right).coerceIn(limits.w.first, minOf(limits.w.last, if (left != 0) from.x + from.w else size.columns - from.x))
+    val h = (from.h - top + bottom).coerceIn(limits.h.first, minOf(limits.h.last, if (top != 0) from.y + from.h else size.rows - from.y))
     return from.copy(x = if (left != 0) from.x + from.w - w else from.x, y = if (top != 0) from.y + from.h - h else from.y, w = w, h = h)
 }
 

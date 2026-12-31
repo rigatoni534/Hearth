@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,7 @@ fun Sheet(frost: Backdrop?, full: Boolean, onGone: () -> Unit, content: @Composa
             Modifier
                 .align(Alignment.BottomCenter)
                 .then(if (full) Modifier.statusBarsPadding().fillMaxHeight() else Modifier)
+                .widthIn(max = 640.dp)
                 .fillMaxWidth()
                 .offset { IntOffset(0, ((1f - sheet.open) * sheet.height).toInt()) }
                 .onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f) }

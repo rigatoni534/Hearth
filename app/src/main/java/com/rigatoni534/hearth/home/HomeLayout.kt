@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rigatoni534.hearth.BuildConfig
 import com.rigatoni534.hearth.apps.AppStore
+import com.rigatoni534.hearth.ui.isTablet
 import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -18,7 +20,7 @@ import org.json.JSONObject
 /** How the tray is sorted. */
 enum class TraySort(val label: String) { Name("A–Z"), Color("Color"), Custom("Custom") }
 
-/** Something on the homescreen: [w] by [h] cells of the grid, or one place in the dock, with its top left one at [x], [y]. */
+/** Something on the homescreen: [w] by [h] cells of the grid, or one place in the dock, with its top left one at [x], [y] of [page]. */
 data class HomeItem(
     val id: Long,
     val kind: Kind,
@@ -33,6 +35,8 @@ data class HomeItem(
     val widget: Int = 0,
     /** A shortcut's or widget's name. */
     val label: String = "",
+    /** The dock is on every page. In there it's 0. */
+    val page: Int = 0,
 ) {
     enum class Kind { App, Shortcut, Widget, Better }
     enum class Place { Grid, Dock }
@@ -40,15 +44,25 @@ data class HomeItem(
     /** Whether it's an icon, which can go in the dock. */
     val isIcon get() = kind == Kind.App || kind == Kind.Shortcut
 
-    fun touches(o: HomeItem) = place == o.place && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
+    fun touches(o: HomeItem) = place == o.place && page == o.page && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
 }
 
-/** What the user arranged: the homescreen's grid, the dock and the tray. Saved as soon as it changes. */
+/** What the user arranged: the homescreen's pages, the dock and the tray. Saved as soon as it changes. */
 class HomeLayout(private val context: Context, private val scope: CoroutineScope) {
     private val file = AtomicFile(File(context.filesDir, "layout.json"))
     private val writer = Dispatchers.IO.limitedParallelism(1)
 
     var items by mutableStateOf<List<HomeItem>>(emptyList())
+        private set
+    var size by mutableStateOf(GridSize.usual(context.isTablet))
+        private set
+    val pages get() = items.pages
+
+    /** The page that's in front. What's added goes there if there's room. */
+    var shownPage = 0
+
+    /** The last thing that was put on the homescreen, for its page to come to the front. */
+    var added by mutableStateOf<HomeItem?>(null)
         private set
     var sort by mutableStateOf(TraySort.Name)
         private set
@@ -62,6 +76,9 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
         private set
     private var fresh = true
 
+    /** How it was before the size was changed, so trying out a few leaves things where they were. */
+    private var before: List<HomeItem>? = null
+
     init {
         load()
     }
@@ -69,41 +86,62 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
     fun newId() = (items.maxOfOrNull { it.id } ?: 0L) + 1
 
     /** Where [item] would land if it's let go over [x], [y] of [place]: there, or as near to it as there's room. */
-    fun spotFor(item: HomeItem, place: HomeItem.Place, x: Int, y: Int): HomeItem? {
-        val columns = if (place == HomeItem.Place.Dock) DockColumns else Columns
-        val rows = if (place == HomeItem.Place.Dock) 1 else Rows
-        val wanted = item.copy(place = place, x = x.coerceIn(0, columns - item.w), y = y.coerceIn(0, rows - item.h))
-        if (isFree(wanted) || swapFor(wanted) != null) return wanted
-        val spots = (0..rows - item.h).flatMap { r -> (0..columns - item.w).map { c -> wanted.copy(x = c, y = r) } }
-        return spots.filter(::isFree).minByOrNull { (it.x - wanted.x) * (it.x - wanted.x) + (it.y - wanted.y) * (it.y - wanted.y) }
+    fun spotFor(item: HomeItem, place: HomeItem.Place, x: Int, y: Int, page: Int = 0): HomeItem? {
+        val dock = place == HomeItem.Place.Dock
+        val w = if (dock) 1 else item.w.coerceAtMost(size.columns)
+        val h = if (dock) 1 else item.h.coerceAtMost(size.rows)
+        val wanted = item.copy(
+            place = place, w = w, h = h, page = if (dock) 0 else page.coerceIn(0, pages),
+            x = x.coerceIn(0, (if (dock) size.dock else size.columns) - w), y = y.coerceIn(0, (if (dock) 1 else size.rows) - h),
+        )
+        if (items.leaves(wanted) || swapFor(wanted) != null) return wanted
+        return items.filter { it.id != item.id }.nearest(wanted, size)
     }
 
-    /** The first place on the grid with room for [item]. */
-    fun roomFor(item: HomeItem) = spotFor(item, HomeItem.Place.Grid, 0, 0)
+    /** The first place with room for [item]: on the page in front, one after it, one before it, or a new one. */
+    fun roomFor(item: HomeItem): HomeItem? {
+        val from = shownPage.coerceIn(0, pages - 1)
+        val all = (from until pages) + (0 until from) + if (pages < MaxPages) listOf(pages) else emptyList()
+        return all.firstNotNullOfOrNull { spotFor(item, HomeItem.Place.Grid, 0, 0, it) }
+    }
 
-    /** Puts [item] in the spot [spotFor] gave. An icon that's dropped on another trades places with it. */
-    fun place(item: HomeItem): Boolean {
-        val before = items.firstOrNull { it.id == item.id }
+    /** Puts [item] in the spot [spotFor] gave. An icon that's dropped on another trades places with it. Gives back the page it's on now, or null if its spot is taken. */
+    fun place(item: HomeItem): Int? {
+        val old = items.firstOrNull { it.id == item.id }
         val other = swapFor(item)
-        if (other == null && !isFree(item)) return false
-        items = items.filter { it.id != item.id && it.id != other?.id } + item +
-            listOfNotNull(if (before != null) other?.copy(place = before.place, x = before.x, y = before.y) else null)
-        save()
-        return true
+        if (other == null && !items.leaves(item)) return null
+        val now = items.filter { it.id != item.id && it.id != other?.id } + item +
+            listOfNotNull(if (old != null) other?.copy(place = old.place, x = old.x, y = old.y, page = old.page) else null)
+        change(now)
+        val placed = items.first { it.id == item.id }
+        if (old == null) added = placed
+        return placed.page
     }
 
     /** Gives something another size, if there's room. Call [save] when it's let go. */
     fun resize(to: HomeItem) {
-        if (to.x < 0 || to.y < 0 || to.x + to.w > Columns || to.y + to.h > Rows || !isFree(to)) return
+        if (!size.fits(to) || !items.leaves(to)) return
+        before = null
         items = items.map { if (it.id == to.id) to else it }
     }
 
-    fun remove(id: Long) {
-        items = items.filter { it.id != id }
+    /** Gives the pages and the dock another size. What doesn't fit where it is moves over (see [fitTo]). */
+    fun resizeGrid(to: GridSize) {
+        if (to == size) return
+        val from = before ?: items
+        size = to
+        items = from.fitTo(to)
+        before = from
         save()
     }
 
-    private fun isFree(item: HomeItem) = items.none { it.id != item.id && it.touches(item) }
+    fun remove(id: Long) = change(items.filter { it.id != id })
+
+    private fun change(to: List<HomeItem>) {
+        before = null
+        items = to.withoutEmptyPages()
+        save()
+    }
 
     private fun swapFor(item: HomeItem): HomeItem? {
         if (!item.isIcon || items.none { it.id == item.id }) return null
@@ -131,9 +169,8 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
     /** The apps of these are gone. */
     fun forget(keys: Set<String>) {
         if (keys.isEmpty()) return
-        items = items.filterNot { it.kind != HomeItem.Kind.Better && it.key in keys }
         order = order.filterNot { it in keys }
-        save()
+        change(items.filterNot { it.kind != HomeItem.Kind.Better && it.key in keys })
     }
 
     /** The first time, there's the Better Widget. The dock fills itself. */
@@ -145,10 +182,17 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
     }
 
     /** A new one of Hearth's own widgets: [BetterPasta] or [BetterWeather]. */
-    fun better(which: String = BetterPasta) = HomeItem(newId(), HomeItem.Kind.Better, w = Columns, h = if (which == BetterWeather) 2 else 3, key = which)
+    fun better(which: String = BetterPasta) = HomeItem(
+        newId(), HomeItem.Kind.Better, key = which,
+        // The whole width of a phone. That's too much on a tablet.
+        w = if (size.columns >= 8) size.columns / 2 else size.columns,
+        h = (size.rows / if (which == BetterWeather) 3f else 2f).roundToInt(),
+    )
 
     /** Back to how it was the first time. */
     fun startOver(apps: AppStore) {
+        before = null
+        size = GridSize.usual(context.isTablet)
         items = emptyList()
         order = emptyList()
         sort = TraySort.Name
@@ -158,14 +202,15 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
 
     fun save() {
         val json = JSONObject()
-            .put("version", 2)
+            .put("version", 3)
+            .put("columns", size.columns).put("rows", size.rows).put("dock", size.dock)
             .put("sort", sort.name)
             .put("order", JSONArray(order))
             .put("search", searchWidgetId)
             .put("filled", !fresh)
             .put("items", JSONArray(items.map {
                 JSONObject().put("id", it.id).put("kind", it.kind.name).put("key", it.key).put("place", it.place.name)
-                    .put("x", it.x).put("y", it.y).put("w", it.w).put("h", it.h).put("widget", it.widget).put("label", it.label)
+                    .put("page", it.page).put("x", it.x).put("y", it.y).put("w", it.w).put("h", it.h).put("widget", it.widget).put("label", it.label)
             }))
             .toString()
         scope.launch(writer) {
@@ -198,11 +243,13 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
                 HomeItem(
                     o.getLong("id"), kind, o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"), o.optString("key"),
                     HomeItem.Place.entries.firstOrNull { it.name == o.optString("place") } ?: HomeItem.Place.Grid, o.optInt("widget"), o.optString("label"),
+                    o.optInt("page"),
                 )
             }
+            // Before it could be changed, it was the usual one.
+            size = GridSize(json.optInt("columns", size.columns).coerceIn(1, 20), json.optInt("rows", size.rows).coerceIn(1, 20), json.optInt("dock", size.dock).coerceIn(1, 20))
             // Before there was a dock, the bottom row was in its place.
-            items = if (json.optInt("version") >= 2) read
-            else read.map { if (it.isIcon && it.y == Rows - 1) it.copy(place = HomeItem.Place.Dock, y = 0) else it }
+            items = (if (json.optInt("version") >= 2) read else read.map { if (it.isIcon && it.y == 5) it.copy(place = HomeItem.Place.Dock, y = 0) else it }).fitTo(size)
         } catch (e: Exception) {
             // Start over, but keep what was there.
             Log.w("Hearth", "The layout couldn't be read", e)
@@ -211,9 +258,7 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
     }
 
     companion object {
-        const val Columns = 4
-        const val Rows = 6
-        const val DockColumns = 5
+        const val MaxPages = 9
         const val BetterPasta = "pastaplayer"
         const val BetterWeather = "weather"
     }
