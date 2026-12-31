@@ -158,8 +158,8 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
 
     private fun put(item: HomeItem): Boolean {
         // Its spot can be gone by the time everything's been asked.
-        val spot = layout.spotFor(item, item.place, item.x, item.y)
-        if (spot != null && layout.place(spot)) return true
+        val spot = layout.spotFor(item, item.place, item.x, item.y, item.page) ?: layout.roomFor(item)
+        if (spot != null && layout.place(spot) != null) return true
         noRoom()
         return false
     }
@@ -184,12 +184,12 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
             if (info.targetCellWidth > 0) w = info.targetCellWidth
             if (info.targetCellHeight > 0) h = info.targetCellHeight
         }
-        return w.coerceIn(1, HomeLayout.Columns) to h.coerceIn(1, HomeLayout.Rows)
+        return w.coerceIn(1, layout.size.columns) to h.coerceIn(1, layout.size.rows)
     }
 
     /** The sizes [item] can have. */
     fun limits(item: HomeItem): Limits {
-        if (item.kind == HomeItem.Kind.Better) return Limits(1..HomeLayout.Columns, 1..4)
+        if (item.kind == HomeItem.Kind.Better) return Limits(1..layout.size.columns, 1..maxOf(item.h, layout.size.rows * 2 / 3))
         val info = if (item.widget != 0) manager.getAppWidgetInfo(item.widget) else null
         if (info == null) return Limits(item.w..item.w, item.h..item.h)
         val density = context.resources.displayMetrics.density
@@ -197,8 +197,8 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
         val wide = info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0
         val tall = info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0
         return Limits(
-            if (wide) least(info.minResizeWidth, info.minWidth, cell.width, item.w)..HomeLayout.Columns else item.w..item.w,
-            if (tall) least(info.minResizeHeight, info.minHeight, cell.height, item.h)..HomeLayout.Rows else item.h..item.h,
+            if (wide) least(info.minResizeWidth, info.minWidth, cell.width, item.w)..layout.size.columns else item.w..item.w,
+            if (tall) least(info.minResizeHeight, info.minHeight, cell.height, item.h)..layout.size.rows else item.h..item.h,
         )
     }
 

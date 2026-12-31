@@ -117,7 +117,14 @@ fun TvHome(pasta: PastaLink, homePresses: Int) {
     val outside = if (tv.everywhere) outside(hearth.weather, prefs.weatherEffect) else null
     WeatherSounds(prefs.weatherEffect ?: hearth.weather.weather?.at(hearth.weather.time)?.sky, seconds, prefs.weatherSounds && resumed, prefs.weatherVolume)
 
+    val updates = hearth.updates
+    LifecycleResumeEffect(updates) {
+        updates.back()
+        onPauseOrDispose { }
+    }
+
     CompositionLocalProvider(LocalHomePresses provides homePresses) { Box(Modifier.fillMaxSize()) {
+        if (updates.offers) TvUpdate(updates, updates::later)
         Backdrop(resumed, outside, seconds::floatValue)
         Column(Modifier.fillMaxSize()) {
             Header(tab, tabs) { tab = it }

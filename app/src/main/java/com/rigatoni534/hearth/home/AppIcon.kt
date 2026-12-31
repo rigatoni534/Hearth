@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,13 +65,15 @@ fun AppIcon(
 ) {
     val press = remember { MutableInteractionSource() }
     val view = LocalView.current
+    // It can have moved since it was first shown.
+    val hold by rememberUpdatedState(onHold)
     // It grows or shrinks on its way in or out of the dock.
     val side by animateDpAsState(size, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "icon size")
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     IconAndName(
         entry.label.takeIf { named },
         modifier
-            .holdToLift(entry.key, onHold = onHold)
+            .holdToLift(entry.key) { hold() }
             .clickable(press, indication = null, role = Role.Button) {
                 val from = at[0]?.takeIf { it.isAttached }?.boundsInWindow()
                 onOpen(view, from?.let { Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) } ?: Rect())

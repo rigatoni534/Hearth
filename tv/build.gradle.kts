@@ -23,6 +23,8 @@ android {
         versionName = appVersion
         buildConfigField("String", "PASTAPLAYER", "\"com.rigatoni534.pastaplayer.tv\"")
         buildConfigField("boolean", "TV", "true")
+        // Where new versions are looked for.
+        buildConfigField("String", "UPDATES", "\"https://api.github.com/repos/rigatoni534/Hearth/releases?per_page=10\"")
     }
 
     sourceSets {

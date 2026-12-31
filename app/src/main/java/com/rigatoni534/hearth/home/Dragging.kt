@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ sealed interface Lift {
 class Dragging(
     private val layout: HomeLayout,
     private val widgets: Widgets,
+    private val pages: Pages,
     private val closeTray: () -> Unit,
     private val tick: () -> Unit,
     private val onAdd: (Adding, HomeItem) -> Unit,
@@ -67,17 +69,23 @@ class Dragging(
     var grid by mutableStateOf(Rect.Zero)
     var dock by mutableStateOf(Rect.Zero)
     var removeBelow = 0f
+
+    /** Held this near to a side, it's on its way to the page there: [side] is -1, 1, or 0 for neither. */
+    var edge = 0f
+    var side by mutableIntStateOf(0)
+        private set
     private var moved = false
 
     /** Called while an app moves around in the tray. */
     var onMoveInTray: ((AppEntry, Offset) -> Unit)? = null
 
-    val cell get() = Size(grid.width / HomeLayout.Columns, grid.height / HomeLayout.Rows)
+    val cell get() = Size(grid.width / layout.size.columns, grid.height / layout.size.rows)
     val overHome get() = lift as? Lift.OverHome
 
+    /** Where [item] is when its page is in front. */
     fun rectOf(item: HomeItem): Rect = when (item.place) {
         HomeItem.Place.Grid -> Rect(grid.topLeft + Offset(item.x * cell.width, item.y * cell.height), Size(item.w * cell.width, item.h * cell.height))
-        HomeItem.Place.Dock -> (dock.width / HomeLayout.DockColumns).let { w -> Rect(Offset(dock.left + item.x * w, dock.top), Size(w, dock.height)) }
+        HomeItem.Place.Dock -> (dock.width / layout.size.dock).let { w -> Rect(Offset(dock.left + item.x * w, dock.top), Size(w, dock.height)) }
     }
 
     fun liftFromTray(app: AppEntry) {
@@ -92,6 +100,7 @@ class Dragging(
         resizing = null
         lift = Lift.OverHome(item, finger - rectOf(item).topLeft, finger, new)
         spot = item
+        pages.room = true
         tick()
     }
 
@@ -100,6 +109,7 @@ class Dragging(
         val item = widgets.itemFor(adding)
         moved = true
         lift = Lift.OverHome(item, Offset(cell.width * item.w / 2, cell.height * item.h / 2), finger, new = true, adding = adding)
+        pages.room = true
         aim()
         tick()
     }
@@ -114,6 +124,7 @@ class Dragging(
                     val item = HomeItem(layout.newId(), HomeItem.Kind.App, key = now.app.key)
                     moved = true
                     lift = Lift.OverHome(item, Offset(cell.width / 2, cell.height / 2), now.from, new = true)
+                    pages.room = true
                     closeTray()
                     aim()
                 }
@@ -126,19 +137,26 @@ class Dragging(
         }
     }
 
-    private fun aim() {
+    /** Works out where it would land, on the page that's in front. */
+    fun aim() {
         val now = overHome ?: return
         overRemove = finger.y < removeBelow
+        val overDock = now.item.isIcon && finger.y > dock.top - cell.height / 4 && finger.x > dock.left - cell.width / 2
+        side = when {
+            overRemove || overDock -> 0
+            finger.x < edge -> -1
+            finger.x > pages.width - edge -> 1
+            else -> 0
+        }
         val aimed = when {
             overRemove -> null
-            now.item.isIcon && finger.y > dock.top - cell.height / 4 ->
-                layout.spotFor(now.item, HomeItem.Place.Dock, ((finger.x - dock.left) / dock.width * HomeLayout.DockColumns).toInt(), 0)
+            overDock -> layout.spotFor(now.item, HomeItem.Place.Dock, ((finger.x - dock.left) / dock.width * layout.size.dock).toInt(), 0)
             else -> {
                 // By its middle, because something from the dock is another size than a cell.
                 val middle = finger - now.grab + rectOf(now.item).size.let { Offset(it.width / 2, it.height / 2) } - grid.topLeft
                 layout.spotFor(
                     now.item, HomeItem.Place.Grid,
-                    (middle.x / cell.width - now.item.w / 2f).roundToInt(), (middle.y / cell.height - now.item.h / 2f).roundToInt(),
+                    (middle.x / cell.width - now.item.w / 2f).roundToInt(), (middle.y / cell.height - now.item.h / 2f).roundToInt(), pages.wanted,
                 )
             }
         }
@@ -154,7 +172,10 @@ class Dragging(
                 // Held and let go again: that's for changing its size.
                 !moved && !now.new -> if (widgets.limits(now.item).any) resizing = now.item.id
                 overRemove -> if (!now.new) widgets.remove(now.item)
-                else -> spot?.let { if (now.adding != null) onAdd(now.adding, it) else layout.place(it) }
+                else -> spot?.let { spot ->
+                    if (now.adding != null) onAdd(now.adding, spot)
+                    else layout.place(spot)?.let { if (spot.place == HomeItem.Place.Grid) pages.renumber(spot.page, it) }
+                }
             }
             is Lift.InTray -> if (canSort) layout.save()
             null -> Unit
@@ -166,6 +187,11 @@ class Dragging(
         lift = null
         spot = null
         overRemove = false
+        side = 0
+        if (!pages.room) return
+        // The empty page goes again, unless something's on it now.
+        pages.room = false
+        pages.goTo(pages.wanted)
     }
 }
 

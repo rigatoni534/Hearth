@@ -1,6 +1,8 @@
 package com.rigatoni534.hearth
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,16 +19,21 @@ import com.rigatoni534.hearth.home.HomeScreen
 import com.rigatoni534.hearth.home.Panel
 import com.rigatoni534.hearth.theme.HearthTheme
 import com.rigatoni534.hearth.together.PastaLink
+import com.rigatoni534.hearth.ui.isTablet
 import com.rigatoni534.hearth.widgets.Widgets
 
 class MainActivity : ComponentActivity() {
     private var homePresses by mutableIntStateOf(0)
     private var panel by mutableStateOf<Panel?>(null)
 
+    /** Something else is in front, so the home button brings Hearth back the way it was. */
+    private var away = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) read(intent)
+        turn(resources.configuration)
         setContent {
             val scope = rememberCoroutineScope()
             val pasta = remember { PastaLink(applicationContext, scope) }
@@ -46,8 +53,30 @@ class MainActivity : ComponentActivity() {
         read(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             panel = null
-            homePresses++
+            if (!away) homePresses++
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        away = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        away = false
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        turn(newConfig)
+    }
+
+    /** Phones stay upright. Tablets can be held either way, and so can a phone that's unfolded into one. */
+    private fun turn(to: Configuration) {
+        if (BuildConfig.TV) return
+        val wanted = if (to.isTablet) ActivityInfo.SCREEN_ORIENTATION_FULL_USER else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (requestedOrientation != wanted) requestedOrientation = wanted
     }
 
     private fun read(intent: Intent) {

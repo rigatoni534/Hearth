@@ -23,7 +23,7 @@ class DockPicks(private val context: Context, private val apps: AppStore, privat
 
     suspend fun refresh() {
         val taken = layout.items.filter { it.place == HomeItem.Place.Dock }.map { it.x }.toSet()
-        val empty = (0 until HomeLayout.DockColumns).filter { it !in taken }
+        val empty = (0 until layout.size.dock).filter { it !in taken }
         val all = apps.apps
         if (!prefs.suggestions || empty.isEmpty() || all.isEmpty()) {
             picks = emptyMap()

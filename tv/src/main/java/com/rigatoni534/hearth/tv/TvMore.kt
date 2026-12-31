@@ -59,6 +59,7 @@ import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.home.HomeRole
 import com.rigatoni534.hearth.panels.groupShape
 import com.rigatoni534.hearth.shapes.ShapeMotion
+import com.rigatoni534.hearth.update.about
 import com.rigatoni534.hearth.weather.Sky
 import com.rigatoni534.hearth.weather.TempUnit
 import com.rigatoni534.hearth.weather.WeatherPlace
@@ -207,18 +208,24 @@ private fun ColumnScope.AboutPart() {
     val context = LocalContext.current
     val google = remember { HomeButton.google(context) }
     var photos by remember { mutableStateOf(false) }
-    val n = if (google == null) 4 else 5
+    val updates = context.hearth.updates
+    val prefs = context.hearth.prefs
+    var updating by remember { mutableStateOf(false) }
+    val n = if (google == null) 6 else 7
     Row(0, n, R.drawable.ms_settings, "TV settings", "Network, sound, display, accounts") { context.openSettings(Settings.ACTION_SETTINGS) }
     Row(1, n, R.drawable.ic_wifi, "Wi-Fi", rememberWifi(context).ifEmpty { "Networks" }) { context.openSettings(Settings.ACTION_WIFI_SETTINGS) }
     if (google != null) Row(2, n, R.drawable.ic_apps, "Google TV", "Its own homescreen, with what to watch. Home brings you back.") {
         HomeButton.toGoogle = true
         runCatching { context.startActivity(google) }
     }
+    Row(n - 4, n, R.drawable.ic_update, "Look for updates", updates.about()) { if (updates.release == null) updates.look() else updating = true }
+    Row(n - 3, n, R.drawable.ms_auto_awesome, "Look by itself", "Every few hours, on GitHub. You decide when to install.", prefs.updatesAlone) { prefs.updatesAlone = !prefs.updatesAlone }
     Row(n - 2, n, R.drawable.ms_wallpaper, "Nature photos", "Who took the screensaver's photos") { photos = true }
     Row(n - 1, n, R.drawable.ms_info, "Hearth ${BuildConfig.VERSION_NAME}", "Weather from Open-Meteo. App info") {
         runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }
     }
     if (photos) PhotoCredits { photos = false }
+    if (updating && updates.release != null) TvUpdate(updates) { updating = false }
 }
 
 private fun Context.openSettings(action: String) {

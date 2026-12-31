@@ -8,6 +8,7 @@ import com.rigatoni534.hearth.apps.Usage
 import com.rigatoni534.hearth.home.DockPicks
 import com.rigatoni534.hearth.home.HomeLayout
 import com.rigatoni534.hearth.home.SearchWidget
+import com.rigatoni534.hearth.update.Updates
 import com.rigatoni534.hearth.weather.WeatherStore
 import com.rigatoni534.hearth.widgets.Widgets
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +27,7 @@ class HearthApp : Application() {
     val search by lazy { SearchWidget(this, layout, widgets) }
     val picks by lazy { DockPicks(this, apps, layout, usage, prefs) }
     val weather by lazy { WeatherStore(this, scope, prefs) }
+    val updates by lazy { Updates(this, scope, prefs) }
 }
 
 val Context.hearth get() = applicationContext as HearthApp

@@ -22,6 +22,10 @@
     <!-- To become the TV's screensaver: Google TV has no page to pick one. Only a computer can give this to an app. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
+    <!-- To update itself, once the user allows that in Android's settings. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!-- Better Together: to find PastaPlayer, open it and control what it plays. -->
     <queries>
         <!-- Every app with an icon, for the grid. -->
@@ -92,5 +96,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+
+        <!-- For a computer, to move Hearth's settings to one that's signed with another key. DUMP is adb's. -->
+        <provider
+            android:name=".update.Moving"
+            android:authorities="${applicationId}.moving"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

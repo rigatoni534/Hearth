@@ -10,4 +10,8 @@ Hearth is an Android homescreen app built with Material 3 Expressive (M3E) and d
 
 ## Status
 
-Hearth is in early development. There is nothing to install yet.
+Hearth is in early development.
+
+## Install
+
+Get the newest one from [Releases](https://github.com/rigatoni534/Hearth/releases/latest): `Hearth-<version>.apk` for phones and tablets, `Hearth-TV-<version>.apk` for Android TV and Google TV. After that Hearth finds new versions by itself.
