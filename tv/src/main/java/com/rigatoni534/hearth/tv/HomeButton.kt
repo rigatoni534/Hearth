@@ -26,10 +26,11 @@ class HomeButton : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
     }
 
-    /** When the TV starts, Google TV's homescreen can be there before this is, and then nothing says so. */
+    /** When the TV starts or Hearth has been updated, Google TV's homescreen can be there before this is, and then nothing says so. */
     override fun onServiceConnected() {
         super.onServiceConnected()
-        if (SystemClock.elapsedRealtime() < 120_000) openHearth()
+        val updated = System.currentTimeMillis() - packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+        if (SystemClock.elapsedRealtime() < 120_000 || updated in 0..60_000) openHearth()
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
