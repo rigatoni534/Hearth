@@ -330,7 +330,7 @@ internal fun RangeBar(day: Weather.Day, low: Double, high: Double, now: Double?,
 // ---- Everything else ----
 
 @Composable
-internal fun Details(weather: Weather, time: Long, unit: TempUnit) {
+internal fun Details(weather: Weather, time: Long, unit: TempUnit, columns: Int = 2) {
     val now = weather.at(time)
     val hour = weather.hour(time) ?: return
     val today = weather.day(time)
@@ -373,7 +373,7 @@ internal fun Details(weather: Weather, time: Long, unit: TempUnit) {
         }
         add { s, m -> Tile(R.drawable.ic_cloud, "Clouds", "${hour.more.clouds}%", if (hour.more.clouds >= 80) "Covered" else if (hour.more.clouds >= 30) "Some blue in between" else "Mostly open", s, m) { gauge(hour.more.clouds / 100f, scheme.secondary, scheme.onSurface.copy(alpha = 0.12f)) } }
     }
-    val rows = tiles.chunked(2)
+    val rows = tiles.chunked(columns)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         rows.forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
