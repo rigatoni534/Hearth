@@ -72,10 +72,14 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { HearthTheme { SettingsScreen(Part.entries.firstOrNull { it.name == intent.getStringExtra(Open) }, ::finish) } }
+        setContent { HearthTheme { SettingsScreen(first(), ::finish) } }
     }
 
+    private fun first() = if (intent.component?.className?.endsWith(".SaverSettings") == true) Part.Saver else Part.entries.firstOrNull { it.name == intent.getStringExtra(Open) }
+
     companion object {
+        const val News = "News"
+
         /** The menu that's open right away. Going back leaves the settings then. */
         const val Open = "open"
     }
@@ -83,13 +87,15 @@ class SettingsActivity : ComponentActivity() {
 
 /** The settings' menus. */
 internal enum class Part(val title: String, val about: String, @DrawableRes val icon: Int) {
-    Home("Homescreen", "Grid and dock size, names", R.drawable.ic_grid),
+    Home("Homescreen", "Grid, names, pages, animations", R.drawable.ic_grid),
     Icons("Icons", "Shape and liquid glass", R.drawable.ic_shapes),
     Dock("Dock and app tray", "Suggestions, sorting, hidden apps", R.drawable.ms_touch_app),
     Search("Search", "The web, files, people", R.drawable.ms_search),
+    News("News", "Left of your first page", R.drawable.ic_news),
     Look("Wallpaper and colors", "Wallpapers, seasons, Material You", R.drawable.ms_palette),
     Glass("Glass", "Frosted, liquid, both or neither", R.drawable.ms_water_drop),
     Weather("Weather", "Place, effects, sounds and degrees", R.drawable.ic_sun),
+    Saver("Screensaver", "For when your phone charges", R.drawable.ic_saver),
     Better("Better Widgets", "Which apps can have them", R.drawable.ms_extension),
     Hearth("Hearth", "Updates, start over", R.drawable.ms_home),
 }

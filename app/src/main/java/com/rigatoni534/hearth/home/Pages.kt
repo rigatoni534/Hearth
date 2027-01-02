@@ -26,11 +26,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.rigatoni534.hearth.news.OverlayLink
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+/** How much of the screen can be pulled past the last page. */
+private const val PullRoom = 0.3f
 
 /** Which page of the homescreen is in front. It follows the finger, then springs to the nearest one. */
 @Stable
@@ -43,6 +47,7 @@ class Pages(private val layout: HomeLayout, private val scope: CoroutineScope, p
     var wanted by mutableIntStateOf(layout.shownPage)
         private set
     var width = 1f
+    val arrival = Arrival(scope)
 
     /** The middle of the grid, which everything gets smaller towards when it's zoomed out. */
     var middle = Offset.Zero
@@ -61,6 +66,32 @@ class Pages(private val layout: HomeLayout, private val scope: CoroutineScope, p
     val count get() = if (room && layout.pages < HomeLayout.MaxPages) layout.pages + 1 else layout.pages
     private var moving: Job? = null
 
+    /** Hearth's own news is left of the first page, as number -1. */
+    var before by mutableStateOf(false)
+
+    /** Another app's page that slides over this one instead. */
+    var over by mutableStateOf<OverlayLink?>(null)
+
+    /** Or an app that opens when it's pulled far enough. */
+    var pulled by mutableStateOf<(() -> Unit)?>(null)
+    private val overlay get() = over?.takeIf { it.ready }
+    private var sliding = false
+    private var slid = 0f
+
+    /** How much of the homescreen is gone to the right, for what's left of it. */
+    val aside get() = if (before || overlay != null) (-at).coerceIn(0f, 1f) else 0f
+
+    /** How far an app is pulled in, from 0 to 1. */
+    val pull get() = if (before || overlay != null || pulled == null) 0f else (-at / PullRoom).coerceIn(0f, 1f)
+    private val first get() = if (before && !room) -1 else 0
+
+    /** [over] moved, whoever moved it. */
+    fun slidOver(far: Float) {
+        moving?.cancel()
+        wanted = wanted.coerceAtLeast(0)
+        if (far > 0f || at < 0f) at = -far
+    }
+
     /** How far [page] is from the middle of the screen, in pixels. */
     fun shift(page: Int) = (page - at) * width
 
@@ -68,13 +99,31 @@ class Pages(private val layout: HomeLayout, private val scope: CoroutineScope, p
 
     fun drag(by: Float) {
         moving?.cancel()
+        val over = overlay
+        if (over != null && (sliding || at <= 0f && wanted == 0 && by > 0f && !room)) {
+            if (!sliding) {
+                sliding = true
+                slid = 0f
+                over.start()
+            }
+            slid = (slid + by / width).coerceIn(0f, 1f)
+            over.scroll(slid)
+            return
+        }
         // Past the ends it's hard to pull.
-        val past = at < 0f || at > count - 1
-        at = (at - by / width * if (past) 0.3f else 1f).coerceIn(-0.3f, count - 0.7f)
+        val past = at < first || at > count - 1
+        val pulls = at <= 0f && !before && pulled != null && !room
+        at = (at - by / width * if (pulls) 0.6f else if (past) 0.3f else 1f).coerceIn(first - PullRoom, count - 0.7f)
     }
 
     fun letGo(velocity: Float) {
+        if (sliding) {
+            sliding = false
+            overlay?.end()
+            return
+        }
         val v = -velocity / width
+        if (pull >= 0.6f && v < 0.6f) pulled?.invoke()
         val to = when {
             v > 0.6f -> wanted + 1
             v < -0.6f -> wanted - 1
@@ -85,15 +134,15 @@ class Pages(private val layout: HomeLayout, private val scope: CoroutineScope, p
 
     /** One page further, or back. Gives back whether there was one. */
     fun turn(by: Int): Boolean {
-        if (wanted + by !in 0 until count) return false
+        if (wanted + by !in first until count) return false
         goTo(wanted + by)
         return true
     }
 
     fun goTo(page: Int, velocity: Float = 0f) {
         moving?.cancel()
-        wanted = page.coerceIn(0, count - 1)
-        layout.shownPage = wanted
+        wanted = page.coerceIn(first, count - 1)
+        layout.shownPage = wanted.coerceAtLeast(0)
         if (at == wanted.toFloat() && velocity == 0f) return
         moving = scope.launch { animate(at, wanted.toFloat(), velocity, spring) { value, _ -> at = value } }
     }
@@ -109,7 +158,20 @@ class Pages(private val layout: HomeLayout, private val scope: CoroutineScope, p
         })
     }
 
-    fun goHome() = goTo(layout.start)
+    fun goHome() {
+        if (at < 0f) overlay?.close(slowly = true)
+        goTo(layout.start)
+    }
+
+    /** Back from another app with the home button: not to the news. */
+    fun leaveNews() {
+        if (at >= 0f) return
+        overlay?.close(slowly = false)
+        moving?.cancel()
+        wanted = layout.start
+        at = wanted.toFloat()
+        layout.shownPage = wanted
+    }
 
     /** A page before this one is gone, so this one has another number now. Nobody sees a thing. */
     fun renumber(from: Int, to: Int) {

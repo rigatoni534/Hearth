@@ -10,6 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import com.rigatoni534.hearth.apps.GlassTint
 import com.rigatoni534.hearth.apps.IconForm
+import com.rigatoni534.hearth.home.Arrive
+import com.rigatoni534.hearth.news.Beside
+import com.rigatoni534.hearth.news.Feed
+import com.rigatoni534.hearth.saver.SaverBack
+import com.rigatoni534.hearth.saver.SaverPiece
 import com.rigatoni534.hearth.shapes.ExpressiveConfig
 import com.rigatoni534.hearth.shapes.ShapeMotion
 import com.rigatoni534.hearth.seasons.Holiday
@@ -61,6 +66,34 @@ class Prefs(context: Context) {
     var searchWeb by saved("search_web", WebEngine.Google, { it.name }) { name -> WebEngine.entries.firstOrNull { it.name == name } }
     var searchPeople by flag("search_people", false)
     var searchFiles by flag("search_files", false)
+
+    /** What's left of the first page, and for Hearth's own news the feeds that are on, and the ones the user added. */
+    var beside by saved<Beside>("beside", Beside.Nothing, Beside::encode, Beside::decode)
+    var feeds by feeds("feeds")
+    var ownFeeds by feeds("own_feeds")
+
+    /** How the homescreen comes in, and whether it backs off for the recent apps. */
+    var arrival by saved("arrival", Arrive.Bloom, { it.name }) { name -> Arrive.entries.firstOrNull { it.name == name } }
+    var recents by flag("recents_animation", true)
+
+    /** The phone's screensaver. [saverMoves]: everything on it goes somewhere else every minute, so it can't burn in. */
+    var saverBack by saved("saver_back", SaverBack.Shapes, { it.name }) { name -> SaverBack.entries.firstOrNull { it.name == name } }
+    var saverEffects by flag("saver_effects", true)
+    var saverMoves by flag("saver_moves", true)
+    var saverDim by part("saver_dim", 0f, 0f..0.8f)
+    private var saverSizes by saved("saver_sizes", emptyMap<SaverPiece, Float>(), { all -> all.entries.joinToString(",") { "${it.key.name}=${it.value}" } }) { text ->
+        text.split(',').mapNotNull { one ->
+            val piece = SaverPiece.entries.firstOrNull { it.name == one.substringBefore('=') } ?: return@mapNotNull null
+            one.substringAfter('=').toFloatOrNull()?.let { piece to it.coerceIn(0f, 1.5f) }
+        }.toMap()
+    }
+
+    /** How big [piece] of the screensaver is, or 0 when it's off. */
+    fun saverSize(piece: SaverPiece) = saverSizes[piece] ?: 1f
+
+    fun setSaverSize(piece: SaverPiece, size: Float) {
+        saverSizes = saverSizes + (piece to size)
+    }
 
     var suggestions by flag("dock_suggestions", true)
     var songColors by flag("song_colors", true)
@@ -165,6 +198,8 @@ class Prefs(context: Context) {
             is Pick.Always -> it.it.name
         }
     }) { name -> if (name == "-") Pick.Off else enumValues<T>().firstOrNull { it.name == name }?.let { Pick.Always(it) } }
+
+    private fun feeds(key: String) = saved(key, emptyList<Feed>(), { all -> all.joinToString("\n") { it.encode() } }) { text -> text.split('\n').mapNotNull(Feed::decode) }
 
     private fun part(key: String, default: Float, range: ClosedFloatingPointRange<Float> = 0f..1f) = saved(key, default, { it.toString() }) { it.toFloatOrNull()?.coerceIn(range) }
 

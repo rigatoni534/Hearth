@@ -73,6 +73,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -81,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -92,6 +94,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.rigatoni534.hearth.hearth
+import com.rigatoni534.hearth.news.NewsPage
 import com.rigatoni534.hearth.panels.AddWidget
 import com.rigatoni534.hearth.panels.Customize
 import com.rigatoni534.hearth.panels.HoldMenu
@@ -128,6 +131,7 @@ import com.rigatoni534.hearth.weather.rememberSeconds
 import com.rigatoni534.hearth.weather.sceneFor
 import com.rigatoni534.hearth.weather.weatherEffects
 import java.time.LocalDate
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -144,9 +148,9 @@ sealed interface Panel {
 
 }
 
-/** [homePresses] goes up when the home button is pressed while Hearth is already in front. */
+/** [homePresses] goes up when the home button is pressed while Hearth is already in front, and [returns] when it brings Hearth back from somewhere else. */
 @Composable
-fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Panel?) -> Unit) {
+fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, returns: Int = 0, onPanel: (Panel?) -> Unit) {
     val context = LocalContext.current
     val hearth = context.hearth
     val activity = LocalActivity.current
@@ -173,6 +177,9 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
     BackHandler(enabled = role.held) { }
     BackHandler(enabled = dragging.resizing != null) { dragging.resizing = null }
     BackHandler(enabled = tray.wanted) { tray.close() }
+    BackHandler(enabled = pages.wanted < 0 && panel == null) { pages.goTo(0) }
+    LaunchedEffect(returns) { if (returns > 0) pages.leaveNews() }
+    LaunchedEffect(panel) { if (panel != null && pages.wanted < 0) pages.goTo(0) }
     LaunchedEffect(homePresses) {
         if (homePresses > 0) {
             // First back to the page, then to the one that's home.
@@ -201,6 +208,7 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
     }
     LifecycleStartEffect(tray) {
         starts++
+        pages.arrival.come(prefs.arrival)
         hearth.widgets.start()
         onStopOrDispose {
             hearth.widgets.stop()
@@ -213,9 +221,13 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
     LaunchedEffect(layout.items, layout.size, apps.apps, prefs.suggestions, hearth.looks.all, starts) { hearth.picks.refresh() }
     LaunchedEffect(layout.items, role.held, prefs.iconForm, prefs.glassIcons, prefs.glassTint) { hearth.shortcuts.load(layout.items.filter { it.kind == HomeItem.Kind.Shortcut }.map { it.key }) }
 
+    LeftOfPages(pages)
+    val window = LocalWindowInfo.current
+    WatchRecents(prefs.recents) { pages.arrival.backOff { window.isWindowFocused } }
     val updates = hearth.updates
     LifecycleResumeEffect(updates) {
         updates.back()
+        pages.arrival.comeBack()
         onPauseOrDispose { }
     }
 
@@ -289,7 +301,7 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
             .draggable(
                 rememberDraggableState { tray.drag(it) },
                 Orientation.Vertical,
-                enabled = panel == null && dragging.resizing == null && dragging.menu == null,
+                enabled = panel == null && dragging.resizing == null && dragging.menu == null && pages.wanted >= 0,
                 onDragStopped = { tray.letGo(it) },
             )
             .draggable(
@@ -348,7 +360,7 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
                 Modifier
                     .fillMaxSize()
                     // The phone's own is behind this window. What's drawn here is only for the glass, so it's too faint to see.
-                    .then(if (phones) Modifier.graphicsLayer { alpha = 0.004f } else Modifier)
+                    .then(if (phones) Modifier.graphicsLayer { alpha = 0.004f } else Modifier.graphicsLayer { with(pages.arrival) { settle() } })
                     .then(if (frost != null) Modifier.layerBackdrop(frost) else Modifier)
                     // In what the glass sees, so the rain goes by behind it too.
                     .then(falls)
@@ -377,14 +389,15 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
                 .fillMaxSize()
                 .graphicsLayer {
                     // Makes room for the tray, or for a look at the wallpaper.
-                    alpha = (1f - tray.open * 2f).coerceIn(0f, 1f) * away.coerceIn(0f, 1f)
-                    scaleX = 1f - tray.open * 0.08f
+                    val behind = pages.arrival.behind
+                    alpha = (1f - tray.open * 2f).coerceIn(0f, 1f) * away.coerceIn(0f, 1f) * (1f - behind * 0.6f) * (1f - pages.aside * 1.4f).coerceIn(0f, 1f)
+                    scaleX = (1f - tray.open * 0.08f) * (1f - behind * 0.14f)
                     scaleY = scaleX
                 }
-                .then(if (tray.wanted || panel != null) Modifier.clearAndSetSemantics { } else Modifier),
+                .then(if (tray.wanted || panel != null || pages.wanted < 0) Modifier.clearAndSetSemantics { } else Modifier),
         ) {
-            Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(dockLeft, dockTop).size(dockWidth, DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
-            SearchBar(hearth.searchWidget, apps, frost, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(side, searchTop).width(searchWidth))
+            Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(dockLeft, dockTop).size(dockWidth, DockHeight).graphicsLayer { with(pages.arrival) { bringUp() } }.frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
+            SearchBar(hearth.searchWidget, apps, frost, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(side, searchTop).width(searchWidth).graphicsLayer { with(pages.arrival) { bringUp(0.08f) } })
             if (pages.count > 1) PageDots(pages, ink, Modifier.align(Alignment.TopCenter).offset(y = dockTop - DotsHeight + (DotsHeight - 8.dp) / 2))
             CompositionLocalProvider(LocalUnderIcons provides frost, LocalOnBack provides ink) { HomeItems(dragging, pages, players, frost, seconds) }
             AnimatedVisibility(
@@ -400,6 +413,16 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
                 exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.9f) + fadeOut(motion.fastEffectsSpec()),
             ) { UpdateCard(updates, frost, onLater = updates::later) }
         }
+        if (pages.before) NewsPage(
+            frost, resumed && pages.wanted < 0, bars,
+            onFeeds = { context.startActivity(Intent(context, SettingsActivity::class.java).putExtra(SettingsActivity.Open, SettingsActivity.News)) },
+            // It's always ready, but only there when it's pulled in, so the first swipe is as smooth as the rest.
+            modifier = Modifier.layout { measurable, limits ->
+                val p = measurable.measure(limits)
+                layout(p.width, p.height) { if (pages.at < 0f) p.place(((-1f - pages.at) * pages.width).roundToInt(), 0) }
+            },
+        )
+        PullHint(pages, frost, Modifier.align(Alignment.CenterStart))
         RemoveTarget(dragging, frost, Modifier.align(Alignment.TopCenter))
         AppTray(tray, dragging, frost)
         (dragging.lift as? Lift.InTray)?.let { LiftedIcon(it, dragging) }

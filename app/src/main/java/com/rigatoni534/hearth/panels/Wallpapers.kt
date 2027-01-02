@@ -79,7 +79,7 @@ private val ShapeMotion.about get() = when (this) {
     ShapeMotion.React -> "Shapes that wake up wherever you touch"
 }
 
-private enum class Kind(val label: String) { Moving("Moving"), Art("Material"), Nature("Nature"), Yours("Yours") }
+private enum class Kind(val label: String) { Moving("Moving"), Art("Still"), Nature("Nature"), Yours("Yours") }
 
 private val Back.kind get() = when (this) {
     Back.Moving -> Kind.Moving

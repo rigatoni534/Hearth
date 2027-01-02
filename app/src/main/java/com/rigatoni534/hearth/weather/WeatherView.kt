@@ -1,5 +1,6 @@
 package com.rigatoni534.hearth.weather
 
+import com.rigatoni534.hearth.wallpaper.StandsStill
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,7 +36,9 @@ fun rememberSeconds(running: Boolean, from: Float = 40f): FloatState {
 @Composable
 fun WeatherView(scene: Scene, seconds: FloatState, modifier: Modifier = Modifier, lift: Dp = 0.dp, head: Dp = 0.dp) {
     // What stands still is kept as it's drawn, so only what moves is drawn again for every frame.
-    val still = Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    // When nothing does, that isn't worth it.
+    val kept = seconds !== StandsStill
+    val still = Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (kept) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
     val moving = Modifier.fillMaxSize().graphicsLayer()
     val fx = remember(scene) { Effects(scene.sky, scene.light, scene.season, scene.wind) }
     Box(modifier.clipToBounds()) {

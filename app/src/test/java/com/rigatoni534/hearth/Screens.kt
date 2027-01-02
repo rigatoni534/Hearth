@@ -111,9 +111,9 @@ abstract class Screens(private val tag: String) {
     }
 
     /** Starts the homescreen over, the way it is after a restart. */
-    protected fun again() {
+    protected fun again(ms: Long = 1500) {
         times++
-        go(1500)
+        go(ms)
     }
 
     protected fun redraw() {

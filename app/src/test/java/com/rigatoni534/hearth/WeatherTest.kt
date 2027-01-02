@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -106,12 +107,12 @@ class WeatherTest : Screens("weather") {
         go(1500)
         save("places")
         rule.onNodeWithContentDescription("More about Northville").performClick()
-        go(1200)
+        until("the menu") { rule.onAllNodesWithText("Show on homescreen").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Show on homescreen").performClick()
         go(1200)
         assertEquals(north, app.prefs.weatherPlace)
         rule.onNodeWithContentDescription("More about Springfield").performClick()
-        go(1200)
+        until("the menu") { rule.onAllNodesWithText("Remove").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Remove").performClick()
         go(1200)
         assertEquals(listOf(north, beach), app.prefs.weatherPlaces)

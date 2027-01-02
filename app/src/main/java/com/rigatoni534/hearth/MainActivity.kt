@@ -27,6 +27,7 @@ import com.rigatoni534.hearth.widgets.Widgets
 
 class MainActivity : ComponentActivity() {
     private var homePresses by mutableIntStateOf(0)
+    private var returns by mutableIntStateOf(0)
     private var panel by mutableStateOf<Panel?>(null)
 
     /** Something else is in front, so the home button brings Hearth back the way it was. */
@@ -52,7 +53,7 @@ class MainActivity : ComponentActivity() {
             }
             // The whole homescreen takes on the colours of the song that's on.
             HearthTheme(songSeed = players.now?.seed?.takeIf { hearth.prefs.songColors }?.let(::Color)) {
-                HomeScreen(players, homePresses, panel) { panel = it }
+                HomeScreen(players, homePresses, panel, returns) { panel = it }
             }
         }
     }
@@ -62,7 +63,7 @@ class MainActivity : ComponentActivity() {
         read(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             panel = null
-            if (!away) homePresses++
+            if (away) returns++ else homePresses++
         }
     }
 

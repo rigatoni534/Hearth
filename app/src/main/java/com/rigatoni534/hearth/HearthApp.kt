@@ -12,6 +12,7 @@ import com.rigatoni534.hearth.better.Betters
 import com.rigatoni534.hearth.home.DockPicks
 import com.rigatoni534.hearth.home.HomeLayout
 import com.rigatoni534.hearth.home.SearchWidget
+import com.rigatoni534.hearth.news.NewsStore
 import com.rigatoni534.hearth.search.Search
 import com.rigatoni534.hearth.update.Updates
 import com.rigatoni534.hearth.weather.WeatherNews
@@ -39,6 +40,7 @@ class HearthApp : Application() {
     val phoneColors by lazy { PhoneColors(this) }
     val weather by lazy { WeatherStore(this, scope, prefs) }
     val weatherNews by lazy { WeatherNews(this) }
+    val news by lazy { NewsStore(this, scope, prefs) }
     val updates by lazy { Updates(this, scope, prefs) }
 
     override fun onCreate() {

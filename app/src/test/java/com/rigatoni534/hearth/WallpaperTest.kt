@@ -66,7 +66,7 @@ class WallpaperTest : Screens("back") {
         panel = Panel.Wallpapers
         go(1500)
         save("sheet-moving")
-        for (kind in listOf("Material", "Nature", "Yours")) {
+        for (kind in listOf("Still", "Nature", "Yours")) {
             rule.onNodeWithText(kind).performClick()
             repeat(6) { Thread.sleep(150); go(200) }
             save("sheet-$kind")
@@ -93,10 +93,10 @@ class WallpaperTest : Screens("back") {
         assertEquals(ColorsFrom.Own, app.prefs.colors)
         app.prefs.ownColor = 0xFF2E7D32.toInt()
         app.prefs.colorStyle = ColorStyle.Vibrant
-        go(1200)
+        repeat(5) { go(900) }
         assertNotEquals(before, primary)
         // Green stays green.
-        assertTrue(primary.green > primary.red && primary.green > primary.blue)
+        assertTrue("$primary", primary.green > primary.red && primary.green > primary.blue)
         save("colors-own")
     }
 

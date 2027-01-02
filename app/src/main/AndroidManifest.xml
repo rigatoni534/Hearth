@@ -53,6 +53,11 @@
         <intent>
             <action android:name="com.rigatoni534.coolintegration.PLAYER" />
         </intent>
+        <!-- Apps with a page that slides over homescreens, like Google's Discover. -->
+        <intent>
+            <action android:name="com.android.launcher3.WINDOW_OVERLAY" />
+            <data android:scheme="app" />
+        </intent>
     </queries>
 
     <application
@@ -90,6 +95,31 @@
             android:name=".settings.SettingsActivity"
             android:exported="false"
             android:label="Hearth settings"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+
+        <!-- From the gear next to the screensaver, in Android's settings. -->
+        <activity-alias
+            android:name=".settings.SaverSettings"
+            android:targetActivity=".settings.SettingsActivity"
+            android:exported="true"
+            android:label="Screensaver" />
+
+        <service
+            android:name=".saver.SaverService"
+            android:exported="true"
+            android:label="Hearth"
+            android:icon="@mipmap/ic_launcher"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="android.service.dream" android:resource="@xml/screensaver" />
+        </service>
+        <activity
+            android:name=".saver.SaverPreview"
+            android:exported="false"
+            android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
 
         <!-- The weather, as an app of its own in the tray and among the recent ones. -->

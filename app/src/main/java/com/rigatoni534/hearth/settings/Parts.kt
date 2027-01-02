@@ -71,6 +71,7 @@ import com.rigatoni534.hearth.apps.IconForm
 import com.rigatoni534.hearth.better.BetterIcon
 import com.rigatoni534.hearth.better.Betters
 import com.rigatoni534.hearth.hearth
+import com.rigatoni534.hearth.home.Arrive
 import com.rigatoni534.hearth.home.GridSize
 import com.rigatoni534.hearth.home.HomeItem
 import com.rigatoni534.hearth.home.HomeLayout
@@ -115,6 +116,8 @@ internal fun PartContent(part: Part) {
             Part.Icons -> IconsPart(hearth)
             Part.Dock -> DockPart(hearth)
             Part.Search -> SearchPart(hearth)
+            Part.News -> NewsPart(hearth)
+            Part.Saver -> SaverPart(hearth)
             Part.Look -> LookPart(hearth)
             Part.Glass -> GlassPart(hearth.prefs)
             Part.Weather -> WeatherPart(hearth.prefs)
@@ -128,13 +131,18 @@ internal fun PartContent(part: Part) {
 private fun HomePart(hearth: HearthApp) {
     val prefs = hearth.prefs
     val context = LocalContext.current
-    val rows = if (prefs.appNames) 4 else 3
+    val rows = if (prefs.appNames) 6 else 5
     GridSettings(hearth.layout, groupShape(0, rows))
     Setting(1, rows, R.drawable.ms_text_fields, "App names", "Under the icons on the homescreen", prefs.appNames) { prefs.appNames = !prefs.appNames }
     if (prefs.appNames) Block(2, rows) { Stepper("Name size", prefs.homeText, Prefs.TextSizes) { prefs.homeText = it } }
-    Setting(rows - 1, rows, R.drawable.ic_pages, "Pages", "Add, reorder and remove them, and pick your home page") {
+    Setting(rows - 3, rows, R.drawable.ic_pages, "Pages", "Add, reorder and remove them, and pick your home page") {
         context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.Show, MainActivity.ShowPages))
     }
+    Block(rows - 2, rows) {
+        BlockTitle(R.drawable.ms_auto_awesome, "When it opens")
+        Choices(Arrive.entries, prefs.arrival, { it.label }, { prefs.arrival = it })
+    }
+    Setting(rows - 1, rows, R.drawable.ic_up, "Make way for recent apps", "Everything steps back when you swipe up and hold", prefs.recents) { prefs.recents = !prefs.recents }
     Text(
         "Swipe sideways for more pages. Hold something at the side of the screen to move it to the next page, or to a new one.",
         Modifier.padding(horizontal = 16.dp, vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,

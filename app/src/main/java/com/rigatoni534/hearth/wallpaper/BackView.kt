@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -109,8 +108,7 @@ private fun Dimmed(prefs: Prefs, blur: Boolean = false, content: @Composable (Mo
 @Composable
 fun ArtView(art: Drawn, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    // Kept as it's drawn: nothing in it moves.
-    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.clipToBounds()) { art.draw(this, scheme) }
+    Canvas(modifier.graphicsLayer().clipToBounds()) { art.draw(this, scheme) }
 }
 
 /** About the phone's wallpaper, for when only its colours are known. */

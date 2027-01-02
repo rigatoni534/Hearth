@@ -48,9 +48,8 @@ private fun specFor(style: PaletteStyle) =
  * playing song's cover) the colours come from the song instead, and fade over as the songs change.
  */
 @Composable
-fun HearthTheme(songSeed: Color? = null, content: @Composable () -> Unit) {
+fun HearthTheme(songSeed: Color? = null, dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
     val seed = afterSongChange(songSeed)
     val prefs = context.hearth.prefs
     val own = when (prefs.colors) {

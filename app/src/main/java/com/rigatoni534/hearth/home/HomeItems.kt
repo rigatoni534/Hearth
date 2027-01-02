@@ -211,6 +211,11 @@ private fun Placed(item: HomeItem, dragging: Dragging, pages: Pages, lifted: Boo
                 scaleX = s
                 scaleY = s
                 if (lifted && dragging.overRemove) alpha = 0.5f
+                if (!lifted) with(pages.arrival) {
+                    // The dock has its own way in.
+                    if (paged) bring(Offset((at.value.x + size.value.width / 2 - pages.middle.x) / pages.middle.x.coerceAtLeast(1f), (at.value.y + size.value.height / 2 - pages.middle.y) / pages.middle.y.coerceAtLeast(1f)))
+                    else bringUp(0.04f + item.x * 0.02f)
+                }
             },
         contentAlignment = Alignment.Center,
     ) { content() }
