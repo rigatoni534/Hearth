@@ -52,6 +52,9 @@ class BetterTest : Screens("better") {
         panel = Panel.AddWidget
         go(1500)
         save("list")
+        rule.onAllNodesWithText("Hearth").onFirst().performClick()
+        go(1200)
+        save("list-open")
         rule.onNodeWithText("Sample stats").performClick()
         go(1200)
         // Nothing's there, and the app isn't called, until the user says yes.
@@ -64,6 +67,8 @@ class BetterTest : Screens("better") {
         assertNull(app.betters.access(me))
         panel = Panel.AddWidget
         go(1500)
+        rule.onAllNodesWithText("Hearth").onFirst().performClick()
+        go(1200)
         rule.onNodeWithText("Sample stats").performClick()
         go(1200)
         rule.onNodeWithText("Add").performClick()
@@ -75,6 +80,8 @@ class BetterTest : Screens("better") {
         // The next one doesn't ask.
         panel = Panel.AddWidget
         go(1500)
+        rule.onAllNodesWithText("Hearth").onFirst().performClick()
+        go(1200)
         rule.onNodeWithText("Every part").performClick()
         go(1200)
         until("the other one shows") { shows("A switch") }
