@@ -32,6 +32,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -115,7 +116,11 @@ class TvScreensTest {
     }
 
     /** The one in front: what opens is a window of its own. */
-    private fun front(): SemanticsNodeInteraction = rule.onAllNodes(isRoot()).let { all -> all[all.fetchSemanticsNodes().let { nodes -> nodes.indexOf(nodes.maxBy { it.id }) }] }
+    private fun front(): SemanticsNodeInteraction {
+        val windows = rule.onAllNodes(isDialog())
+        val nodes = windows.fetchSemanticsNodes()
+        return if (nodes.isEmpty()) rule.onAllNodes(isRoot())[0] else windows[nodes.indexOf(nodes.maxBy { it.id })]
+    }
 
     private fun save(name: String) {
         val folder = File(System.getProperty("screens") ?: return).apply { mkdirs() }
