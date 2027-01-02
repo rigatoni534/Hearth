@@ -87,7 +87,7 @@ internal enum class Part(val title: String, val about: String, @DrawableRes val 
     Icons("Icons", "Shape and liquid glass", R.drawable.ic_shapes),
     Dock("Dock and app tray", "Suggestions, sorting, hidden apps", R.drawable.ms_touch_app),
     Search("Search", "The web, files, people", R.drawable.ms_search),
-    Look("Wallpaper and colors", "Shapes, seasons and holidays", R.drawable.ms_palette),
+    Look("Wallpaper and colors", "Wallpapers, seasons, Material You", R.drawable.ms_palette),
     Glass("Glass", "Frosted, liquid, both or neither", R.drawable.ms_water_drop),
     Weather("Weather", "Place, effects, sounds and degrees", R.drawable.ic_sun),
     Better("Better Widgets", "Which apps can have them", R.drawable.ms_extension),

@@ -2,6 +2,9 @@
 
 package com.rigatoni534.hearth.home
 
+import com.rigatoni534.hearth.wallpaper.LocalOnBack
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import android.graphics.Rect
 import android.view.View
 import androidx.compose.animation.core.animateDpAsState
@@ -106,18 +109,21 @@ fun AppIcon(
 /** An icon with its name under it. Also what shows where one's going to land, so that's in the same place. */
 @Composable
 fun IconAndName(name: String?, modifier: Modifier = Modifier, textSize: Int = Prefs.TextUsual, icon: @Composable () -> Unit) {
+    val ink = LocalOnBack.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
         icon()
         if (name != null) Text(
             name,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = textSize.sp, lineHeight = lineOf(textSize)),
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = textSize.sp, lineHeight = lineOf(textSize), shadow = if (ink == Color.White) NameShadow else null),
+            color = ink ?: MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         )
     }
 }
+
+private val NameShadow = Shadow(Color(0x99000000), Offset(0f, 1f), 5f)
 
 /** How tall a name of this size is. */
 fun lineOf(textSize: Int) = (textSize * 4 / 3f).sp

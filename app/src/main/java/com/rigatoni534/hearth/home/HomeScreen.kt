@@ -2,6 +2,11 @@
 
 package com.rigatoni534.hearth.home
 
+import com.rigatoni534.hearth.wallpaper.rememberPicture
+import com.rigatoni534.hearth.wallpaper.SeeThrough
+import com.rigatoni534.hearth.wallpaper.LocalOnBack
+import com.rigatoni534.hearth.wallpaper.BackView
+import com.rigatoni534.hearth.wallpaper.Back
 import android.content.Intent
 import android.util.SizeF
 import androidx.activity.compose.BackHandler
@@ -219,7 +224,7 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
     val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
     val weatherWidget = layout.items.any { it.kind == HomeItem.Kind.Better && it.key == HomeLayout.BetterWeather }
     val weathers = layout.items.filter { it.kind == HomeItem.Kind.Better && WeatherWidgets.of(it.key) != null }
-    val showsWeather = prefs.weatherEverywhere || weathers.isNotEmpty()
+    val showsWeather = prefs.weatherEverywhere || weathers.isNotEmpty() || prefs.back is Back.Landscape
     LaunchedEffect(showsWeather, weathers, resumed) {
         if (showsWeather && resumed) weather.watch { if (weathers.any { it.key == WeatherWidgets.Places.key }) weather.places else weathers.mapNotNull { WeatherPlace.decode(it.label).takeIf { p -> p != WeatherPlace.None } } }
     }
@@ -231,7 +236,7 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
     val country = LocalConfiguration.current.locales[0].country
     val holiday = prefs.holiday.or { Holiday.on(today, country) }
     val season = prefs.season.or { Season.at(today, weather.weather?.place?.latitude ?: 45.0) }
-    val seconds = rememberSeconds(resumed && (shownSky != null || holiday != null))
+    val seconds = rememberSeconds(resumed && (shownSky != null || holiday != null || prefs.back is Back.Landscape))
     val onShapes = remember(seconds) { ShapeWeather(seconds) }
     onShapes.fx = outside.takeIf { prefs.weatherShapes }
     onShapes.holiday = holiday
@@ -244,6 +249,13 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
     WeatherSounds(shownSky, seconds, prefs.weatherSounds && resumed, prefs.weatherVolume)
 
     val frost = rememberFrost()
+    val picture = rememberPicture(prefs.back)
+    // On a picture the theme's ink might not be seen.
+    val ink = when (prefs.back) {
+        Back.Moving, is Back.Art -> null
+        is Back.Landscape -> Color.White
+        else -> picture?.let { if (it.light && prefs.backDim < 0.25f) Color(0xFF1B1B1F) else Color.White }
+    }
     val away by animateFloatAsState(if (panel is Panel.Wallpapers) 0f else 1f, motion.defaultEffectsSpec(), label = "away")
     BoxWithConstraints(
         Modifier
@@ -315,32 +327,51 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
         }
 
         val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-        BouncingShapes(
-            Modifier
-                .fillMaxSize()
-                .holdToLift(Unit) {
-                    tick()
-                    onPanel(Panel.Menu(dragging.finger))
-                }
-                .then(if (frost != null) Modifier.layerBackdrop(frost) else Modifier)
-                // In what the glass sees, so the rain goes by behind it too.
-                .then(if (outside != null || holiday != null) Modifier.drawWithContent {
-                    drawContent()
-                    if (holiday != null) decorations(holiday, seconds.floatValue, this.density, gridTop.toPx(), dockTop.toPx(), light)
-                    if (outside != null) weatherEffects(outside, seconds.floatValue, this.density, if (prefs.weatherShapes) onShapes::ground else null)
-                } else Modifier)
-                .background(MaterialTheme.colorScheme.surface),
-            // Float only floats. React is the one for touching.
-            interactive = prefs.wallpaper != ShapeMotion.Float,
-            onPoke = tick,
-            onBump = if (feels && prefs.bounceHaptics) { squish -> scope.launch(Dispatchers.Default) { feel.bump(squish) } } else null,
-            motion = prefs.wallpaper,
-            config = prefs.tuning(prefs.wallpaper),
-            running = resumed,
-            weather = onShapes,
-            season = season,
-            holiday = holiday,
-        )
+        val back = prefs.back
+        val phones = back == Back.Phone
+        SeeThrough(phones)
+        // The live landscape has all of that in it already.
+        val front = outside.takeIf { back != Back.Landscape(null) }
+        val falls = Modifier.drawWithContent {
+            drawContent()
+            if (holiday != null) decorations(holiday, seconds.floatValue, this.density, gridTop.toPx(), dockTop.toPx(), light)
+            if (front != null) weatherEffects(front, seconds.floatValue, this.density, if (prefs.weatherShapes && back == Back.Moving) onShapes::ground else null)
+        }.takeIf { front != null || holiday != null } ?: Modifier
+        Box(
+            Modifier.fillMaxSize().holdToLift(Unit) {
+                tick()
+                onPanel(Panel.Menu(dragging.finger))
+            },
+        ) {
+            BackView(
+                back, picture,
+                Modifier
+                    .fillMaxSize()
+                    // The phone's own is behind this window. What's drawn here is only for the glass, so it's too faint to see.
+                    .then(if (phones) Modifier.graphicsLayer { alpha = 0.004f } else Modifier)
+                    .then(if (frost != null) Modifier.layerBackdrop(frost) else Modifier)
+                    // In what the glass sees, so the rain goes by behind it too.
+                    .then(falls)
+                    .background(MaterialTheme.colorScheme.surface),
+                pan = { if (pages.count > 1) pages.at / (pages.count - 1) else 0.5f },
+                seconds = seconds,
+            ) {
+                BouncingShapes(
+                    Modifier.fillMaxSize(),
+                    // Float only floats. React is the one for touching.
+                    interactive = prefs.wallpaper != ShapeMotion.Float,
+                    onPoke = tick,
+                    onBump = if (feels && prefs.bounceHaptics) { squish -> scope.launch(Dispatchers.Default) { feel.bump(squish) } } else null,
+                    motion = prefs.wallpaper,
+                    config = prefs.tuning(prefs.wallpaper),
+                    running = resumed,
+                    weather = onShapes,
+                    season = season,
+                    holiday = holiday,
+                )
+            }
+            if (phones) Box(Modifier.fillMaxSize().then(falls))
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -354,8 +385,8 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
         ) {
             Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(dockLeft, dockTop).size(dockWidth, DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
             SearchBar(hearth.searchWidget, apps, frost, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(side, searchTop).width(searchWidth))
-            if (pages.count > 1) PageDots(pages, Modifier.align(Alignment.TopCenter).offset(y = dockTop - DotsHeight + (DotsHeight - 8.dp) / 2))
-            CompositionLocalProvider(LocalUnderIcons provides frost) { HomeItems(dragging, pages, players, frost, seconds) }
+            if (pages.count > 1) PageDots(pages, ink, Modifier.align(Alignment.TopCenter).offset(y = dockTop - DotsHeight + (DotsHeight - 8.dp) / 2))
+            CompositionLocalProvider(LocalUnderIcons provides frost, LocalOnBack provides ink) { HomeItems(dragging, pages, players, frost, seconds) }
             AnimatedVisibility(
                 visible = !role.held,
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).padding(horizontal = 16.dp).padding(bottom = height - dockTop + DotsHeight),

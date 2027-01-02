@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         away = false
+        if (!BuildConfig.TV) hearth.backs.back()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

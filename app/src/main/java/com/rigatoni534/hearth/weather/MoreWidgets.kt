@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -129,7 +130,7 @@ private fun DaysFace(weather: Weather, name: String?, time: Long, unit: TempUnit
                 WeatherIcon(day.sky, true, Modifier.size(28.dp))
                 if (w >= 280.dp) Text(if (day.chance >= 15) "${day.chance}%" else "", Modifier.width(44.dp).padding(start = 8.dp), scheme.primary, style = type.labelLarge, maxLines = 1)
                 if (w >= 220.dp) {
-                    Text(unit.degrees(day.low), Modifier.width(36.dp), scheme.onSurfaceVariant, style = type.titleSmall, maxLines = 1)
+                    Text(unit.degrees(day.low), Modifier.width(40.dp), scheme.onSurfaceVariant, style = type.titleSmall, maxLines = 1, textAlign = TextAlign.End)
                     RangeBar(day, shown.minOf { it.low }, shown.maxOf { it.high }, if (day.date == today) weather.at(time).temp else null, Modifier.weight(1f).height(8.dp).padding(horizontal = 8.dp))
                 } else Box(Modifier.weight(1f))
                 Text(unit.degrees(day.high), style = type.titleSmallEmphasized, color = scheme.onSurface, maxLines = 1)

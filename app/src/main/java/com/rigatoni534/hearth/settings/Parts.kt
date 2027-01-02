@@ -2,6 +2,8 @@
 
 package com.rigatoni534.hearth.settings
 
+import com.rigatoni534.hearth.wallpaper.BackPreview
+import com.rigatoni534.hearth.wallpaper.Back
 import com.rigatoni534.hearth.weather.WeatherActivity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
@@ -87,7 +89,6 @@ import com.rigatoni534.hearth.seasons.Pick
 import com.rigatoni534.hearth.search.WebEngine
 import com.rigatoni534.hearth.seasons.costumes
 import com.rigatoni534.hearth.seasons.or
-import com.rigatoni534.hearth.shapes.BouncingShapes
 import com.rigatoni534.hearth.ui.Choices
 import com.rigatoni534.hearth.ui.LocalUnderIcons
 import com.rigatoni534.hearth.ui.SmallIcon
@@ -147,10 +148,7 @@ private fun IconsPart(hearth: HearthApp) {
     val rows = if (prefs.glassIcons) 4 else 3
     val under = rememberFrost()
     Box(Modifier.fillMaxWidth().height(148.dp).clip(groupShape(0, rows)), contentAlignment = Alignment.Center) {
-        BouncingShapes(
-            Modifier.fillMaxSize().then(if (under != null) Modifier.layerBackdrop(under) else Modifier).background(MaterialTheme.colorScheme.surfaceContainerLowest),
-            motion = prefs.wallpaper, config = prefs.tuning(prefs.wallpaper), sizeScale = 0.5f,
-        )
+        BackPreview(Modifier.fillMaxSize().then(if (under != null) Modifier.layerBackdrop(under) else Modifier).background(MaterialTheme.colorScheme.surfaceContainerLowest))
         val home = hearth.layout.items.map { it.key }.toSet()
         val some = remember(hearth.apps.apps) { hearth.apps.apps.sortedBy { it.key !in home }.take(4) }
         CompositionLocalProvider(LocalUnderIcons provides under) {
@@ -216,7 +214,7 @@ private fun LookPart(hearth: HearthApp) {
     val prefs = hearth.prefs
     val players = hearth.betters.players.isNotEmpty()
     val rows = if (players) 5 else 4
-    Setting(0, rows, R.drawable.ms_wallpaper, "Wallpaper", prefs.wallpaper.name) {
+    Setting(0, rows, R.drawable.ms_wallpaper, "Wallpaper", prefs.back.nameFor(prefs)) {
         context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.Show, MainActivity.ShowWallpapers))
     }
     Setting(1, rows, R.drawable.ic_vibration, "Bounce haptics", "A tap when shapes bump, stronger the more they squish", prefs.bounceHaptics) { prefs.bounceHaptics = !prefs.bounceHaptics }
@@ -243,6 +241,16 @@ private fun LookPart(hearth: HearthApp) {
         },
         listOf(Pick.Auto, Pick.Off) + Holiday.entries.map { Pick.Always(it) }, prefs.holiday, { it.name { it.label } }, groupShape(rows - 1, rows), { prefs.holiday = it },
     ) { one, ink -> CostumeIcon(one.or { null }?.let { costumes(null, it) }, one.or { null }, one, ink) }
+    ColorsGroup(hearth)
+}
+
+private fun Back.nameFor(prefs: Prefs) = when (this) {
+    Back.Moving -> prefs.wallpaper.name
+    is Back.Art -> art.label
+    is Back.Landscape -> season?.name ?: "The weather, live"
+    is Back.Photo -> photo.name
+    is Back.Own -> "Your picture"
+    Back.Phone -> "The phone's"
 }
 
 @Composable
@@ -581,10 +589,7 @@ private fun CostumeIcon(costumes: List<Costume>?, holiday: Holiday?, pick: Pick<
 private fun GlassPreview(prefs: Prefs, shape: RoundedCornerShape) {
     val under = rememberFrost()
     Box(Modifier.fillMaxWidth().height(168.dp).clip(shape), contentAlignment = Alignment.Center) {
-        BouncingShapes(
-            Modifier.fillMaxSize().then(if (under != null) Modifier.layerBackdrop(under) else Modifier).background(MaterialTheme.colorScheme.surfaceContainerLowest),
-            motion = prefs.wallpaper, config = prefs.tuning(prefs.wallpaper), sizeScale = 0.5f,
-        )
+        BackPreview(Modifier.fillMaxSize().then(if (under != null) Modifier.layerBackdrop(under) else Modifier).background(MaterialTheme.colorScheme.surfaceContainerLowest))
         Box(
             Modifier.fillMaxWidth(0.7f).height(88.dp).frosted(under, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,

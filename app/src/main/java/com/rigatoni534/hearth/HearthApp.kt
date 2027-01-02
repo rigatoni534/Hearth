@@ -1,5 +1,7 @@
 package com.rigatoni534.hearth
 
+import com.rigatoni534.hearth.wallpaper.PhoneColors
+import com.rigatoni534.hearth.wallpaper.Backs
 import android.app.Application
 import android.content.Context
 import com.rigatoni534.hearth.apps.AppStore
@@ -33,6 +35,8 @@ class HearthApp : Application() {
     val searchWidget by lazy { SearchWidget(this, layout, widgets) }
     val search by lazy { Search(this) }
     val picks by lazy { DockPicks(this, apps, layout, usage, prefs, looks) }
+    val backs by lazy { Backs(this, prefs) }
+    val phoneColors by lazy { PhoneColors(this) }
     val weather by lazy { WeatherStore(this, scope, prefs) }
     val weatherNews by lazy { WeatherNews(this) }
     val updates by lazy { Updates(this, scope, prefs) }

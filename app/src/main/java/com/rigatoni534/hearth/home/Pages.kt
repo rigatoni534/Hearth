@@ -1,5 +1,6 @@
 package com.rigatoni534.hearth.home
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Canvas
@@ -152,11 +153,11 @@ fun PagePanels(pages: Pages, grid: Rect, fresh: Int?, modifier: Modifier = Modif
 
 /** A dot for each page. The one in front is long, and stretches over to the next. */
 @Composable
-fun PageDots(pages: Pages, modifier: Modifier = Modifier) {
+fun PageDots(pages: Pages, ink: Color?, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val count = pages.count
-    val on = scheme.primary
-    val off = scheme.onSurfaceVariant.copy(alpha = 0.5f)
+    val on = ink ?: scheme.primary
+    val off = (ink ?: scheme.onSurfaceVariant).copy(alpha = 0.5f)
     Canvas(
         modifier.size((count * 14 + 8).dp, 8.dp).semantics {
             contentDescription = "Page ${pages.wanted + 1} of $count"

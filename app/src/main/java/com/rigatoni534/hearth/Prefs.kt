@@ -1,5 +1,8 @@
 package com.rigatoni534.hearth
 
+import com.rigatoni534.hearth.theme.ColorStyle
+import com.rigatoni534.hearth.theme.ColorsFrom
+import com.rigatoni534.hearth.wallpaper.Back
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +27,25 @@ class Prefs(context: Context) {
     private val store = context.getSharedPreferences("hearth", Context.MODE_PRIVATE)
 
     var wallpaper by saved("wallpaper", ShapeMotion.Float, { it.id }) { id -> ShapeMotion.entries.firstOrNull { it.id == id } }
+
+    /** What's behind everything. [wallpaper] is which shapes, for the ones that move. */
+    var back by saved<Back>("back", Back.Moving, Back::encode, Back::decode)
+
+    /** The user's own pictures, by their files. */
+    var ownBacks by saved("own_backs", emptyList<String>(), { it.joinToString("|") }) { text -> text.split('|').filter { it.isNotEmpty() } }
+
+    /** How much darker and blurrier a picture is than it is. */
+    var backDim by part("back_dim", 0f, 0f..0.7f)
+    var backBlur by part("back_blur", 0f)
+
+    /** The main colour of the picture behind everything, or 0. */
+    var backSeed by saved("back_seed", 0, { it.toString() }) { it.toIntOrNull() }
+
+    /** What Hearth's colours are made of. */
+    var colors by saved("colors", ColorsFrom.Phone, { it.name }) { name -> ColorsFrom.entries.firstOrNull { it.name == name } }
+    var ownColor by saved("own_color", 0xFF6750A4.toInt(), { it.toString() }) { it.toIntOrNull() }
+    var colorStyle by saved("color_style", ColorStyle.Tonal, { it.name }) { name -> ColorStyle.entries.firstOrNull { it.name == name } }
+
     var appNames by flag("app_names", true)
 
     /** How big apps' names are, in sp: on the homescreen and in the tray. */
