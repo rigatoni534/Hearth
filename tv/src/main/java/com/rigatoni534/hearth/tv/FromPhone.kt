@@ -69,7 +69,8 @@ internal class PictureDrop(private val biggest: Int, private val clear: Boolean,
         server = s
         thread(name = "picture-drop", isDaemon = true) {
             while (!s.isClosed) try {
-                s.accept().use(::answer)
+                // One that came in just as it closed doesn't get an answer anymore.
+                s.accept().use { if (!s.isClosed) answer(it) }
             } catch (e: SocketException) {
                 if (s.isClosed) break
             } catch (e: Exception) {

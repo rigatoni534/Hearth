@@ -329,7 +329,10 @@ class TvScreensTest {
         assertEquals(200, ask(address, picture).first)
         assertEquals(64, BitmapFactory.decodeByteArray(got!!, 0, got!!.size).width)
         drop.close()
-        assertTrue(runCatching { ask(address) }.isFailure)
+        // Nothing gets in anymore, whatever the system still does with the connection.
+        got = null
+        repeat(3) { assertTrue(runCatching { ask(address, picture) }.isFailure) }
+        assertEquals(null, got)
     }
 
     @Test fun codeToScan() {
