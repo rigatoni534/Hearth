@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -65,7 +64,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -74,7 +72,12 @@ import com.rigatoni534.hearth.R
 import com.rigatoni534.hearth.apps.AppEntry
 import com.rigatoni534.hearth.apps.AppStore
 import com.rigatoni534.hearth.apps.Profile
+import com.rigatoni534.hearth.apps.Looks
 import com.rigatoni534.hearth.hearth
+import com.rigatoni534.hearth.search.answer
+import com.rigatoni534.hearth.search.finds
+import com.rigatoni534.hearth.search.rank
+import com.rigatoni534.hearth.search.rememberFound
 import com.rigatoni534.hearth.ui.Choices
 import com.rigatoni534.hearth.ui.Grip
 import com.rigatoni534.hearth.ui.SearchField
@@ -160,8 +163,9 @@ fun AppTray(tray: TrayState, dragging: Dragging, frost: Backdrop?, modifier: Mod
     var query by remember { mutableStateOf("") }
     var profile by remember { mutableStateOf<Profile?>(null) }
     val here = apps.profiles.firstOrNull { it.serial == profile?.serial } ?: apps.profiles.firstOrNull()
-    val sorted by remember { derivedStateOf { sortedFor(layout, apps) } }
-    val shown = remember(sorted, query, here) { search(sorted.filter { here == null || it.userSerial == here.serial }, query) }
+    val sorted by remember { derivedStateOf { sortedFor(layout, apps, hearth.looks) } }
+    val shown = remember(sorted, query, here) { hearth.search.apps(sorted.filter { here == null || it.userSerial == here.serial }, query) }
+    val found = rememberFound(query, shown)
     val grid = rememberLazyGridState()
     val corner = remember { arrayOf(Offset.Zero) }
     val focus = LocalFocusManager.current
@@ -224,7 +228,7 @@ fun AppTray(tray: TrayState, dragging: Dragging, frost: Backdrop?, modifier: Mod
             .fillMaxSize()
             .offset { IntOffset(0, ((1f - tray.open) * tray.height).toInt()) }
             // Only while it's there to see: blurring takes work.
-            .then(if (away) Modifier else Modifier.frosted(frost, sheet, scheme.surfaceContainer).clip(sheet))
+            .then(if (away) Modifier else Modifier.frosted(frost, sheet, scheme.surfaceContainer, popup = true).clip(sheet))
             // Nothing behind it gets touched.
             .pointerInput(Unit) { }
             .then(if (away) Modifier.clearAndSetSemantics { } else Modifier)
@@ -234,8 +238,18 @@ fun AppTray(tray: TrayState, dragging: Dragging, frost: Backdrop?, modifier: Mod
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             SortButton(layout.sort, layout::sortBy)
             SearchField(
-                query, "Search apps", { query = it },
-                onGo = { shown.firstOrNull()?.takeIf { query.isNotBlank() }?.let { apps.open(it, view, Rect(0, 0, view.width, view.height)) } },
+                query, "Search", { query = it },
+                onGo = {
+                    val app = shown.firstOrNull()
+                    when {
+                        query.isBlank() -> focus.clearFocus()
+                        found.answer != null -> focus.clearFocus()
+                        found.todo != null -> found.todo?.all?.first()?.go(view.context)
+                        // An app that has it in its name somewhere isn't always what's meant.
+                        app != null && rank(app.label, query.trim()) < 2 -> apps.open(app, view, Rect(0, 0, view.width, view.height))
+                        else -> found.web?.all?.first()?.go(view.context)
+                    }
+                },
                 Modifier.weight(1f),
             )
         }
@@ -252,10 +266,9 @@ fun AppTray(tray: TrayState, dragging: Dragging, frost: Backdrop?, modifier: Mod
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (shown.isEmpty() && query.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("No apps called “$query”", Modifier.padding(32.dp), scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-            }
-            items(shown, key = { it.key }) { app ->
+            if (query.isNotBlank()) answer(found, hearth.search::copy)
+            // Found ones leave some room for what else there is.
+            items(if (query.isBlank()) shown else shown.take(8), key = { it.key }) { app ->
                 val lifted = (dragging.lift as? Lift.InTray)?.app?.key == app.key
                 AppIcon(
                     app, { from, at -> apps.open(app, from, at) },
@@ -263,36 +276,28 @@ fun AppTray(tray: TrayState, dragging: Dragging, frost: Backdrop?, modifier: Mod
                         focus.clearFocus()
                         dragging.liftFromTray(app)
                     },
+                    textSize = hearth.prefs.trayText,
                     action = "Add to homescreen",
                     onAction = { layout.roomFor(HomeItem(layout.newId(), HomeItem.Kind.App, key = app.key))?.let(layout::place) },
                     // The lifted one is drawn over everything (see LiftedIcon). This keeps its place.
                     modifier = Modifier.animateItem().fillMaxWidth().padding(vertical = 8.dp).graphicsLayer { alpha = if (lifted) 0f else 1f },
                 )
             }
+            if (query.isNotBlank()) finds(found)
         }
     }
 }
 
-private fun sortedFor(layout: HomeLayout, store: AppStore): List<AppEntry> = when (layout.sort) {
-    TraySort.Name -> store.apps
-    TraySort.Color -> store.apps.sortedBy { it.rainbow }
-    TraySort.Custom -> {
-        val place = layout.order.withIndex().associate { it.value to it.index }
-        store.apps.sortedBy { place[it.key] ?: Int.MAX_VALUE }
+private fun sortedFor(layout: HomeLayout, store: AppStore, looks: Looks): List<AppEntry> {
+    val shown = store.apps.filterNot { looks.of(it.key).hidden }
+    return when (layout.sort) {
+        TraySort.Name -> shown
+        TraySort.Color -> shown.sortedBy { it.rainbow }
+        TraySort.Custom -> {
+            val place = layout.order.withIndex().associate { it.value to it.index }
+            shown.sortedBy { place[it.key] ?: Int.MAX_VALUE }
+        }
     }
-}
-
-/** The apps with [query] in their name: the ones that start with it first, then ones with a word that does. */
-private fun search(apps: List<AppEntry>, query: String): List<AppEntry> {
-    val q = query.trim()
-    if (q.isEmpty()) return apps
-    fun rank(name: String) = when {
-        name.startsWith(q, ignoreCase = true) -> 0
-        name.split(' ', '-', '.').any { it.startsWith(q, ignoreCase = true) } -> 1
-        name.replace(" ", "").contains(q.replace(" ", ""), ignoreCase = true) -> 2
-        else -> 3
-    }
-    return apps.map { it to rank(it.label) }.filter { it.second < 3 }.sortedBy { it.second }.map { it.first }
 }
 
 @Composable

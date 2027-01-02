@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,12 +19,14 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import com.rigatoni534.hearth.home.HomeScreen
 import com.rigatoni534.hearth.home.Panel
 import com.rigatoni534.hearth.theme.HearthTheme
-import com.rigatoni534.hearth.together.PastaLink
+import com.rigatoni534.hearth.better.Betters
+import com.rigatoni534.hearth.together.Players
 import com.rigatoni534.hearth.ui.isTablet
 import com.rigatoni534.hearth.widgets.Widgets
 
 class MainActivity : ComponentActivity() {
     private var homePresses by mutableIntStateOf(0)
+    private var returns by mutableIntStateOf(0)
     private var panel by mutableStateOf<Panel?>(null)
 
     /** Something else is in front, so the home button brings Hearth back the way it was. */
@@ -36,14 +39,16 @@ class MainActivity : ComponentActivity() {
         turn(resources.configuration)
         setContent {
             val scope = rememberCoroutineScope()
-            val pasta = remember { PastaLink(applicationContext, scope) }
-            LifecycleStartEffect(pasta) {
-                pasta.start()
-                onStopOrDispose { pasta.stop() }
+            val players = remember { Players(applicationContext, scope) }
+            val allowed = hearth.betters.players
+            LaunchedEffect(allowed) { players.allow(allowed) }
+            LifecycleStartEffect(players) {
+                players.start()
+                onStopOrDispose { players.stop() }
             }
             // The whole homescreen takes on the colours of the song that's on.
-            HearthTheme(songSeed = pasta.seed?.takeIf { hearth.prefs.songColors }?.let(::Color)) {
-                HomeScreen(pasta, homePresses, panel) { panel = it }
+            HearthTheme(songSeed = players.now?.seed?.takeIf { hearth.prefs.songColors }?.let(::Color)) {
+                HomeScreen(players, homePresses, panel, returns) { panel = it }
             }
         }
     }
@@ -53,7 +58,7 @@ class MainActivity : ComponentActivity() {
         read(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             panel = null
-            if (!away) homePresses++
+            if (away) returns++ else homePresses++
         }
     }
 
@@ -65,6 +70,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         away = false
+        if (!BuildConfig.TV) hearth.backs.back()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -80,9 +86,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun read(intent: Intent) {
+        intent.getStringExtra(Betters.Asked)?.let(hearth.betters::showAsked)
         when (intent.getStringExtra(Show)) {
             ShowWallpapers -> panel = Panel.Wallpapers
-            ShowWeatherPlace -> panel = Panel.Forecast(picking = true)
+            ShowWidgets -> panel = Panel.AddWidget
+            ShowPages -> panel = Panel.Pages
         }
     }
 
@@ -96,6 +104,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val Show = "show"
         const val ShowWallpapers = "wallpapers"
-        const val ShowWeatherPlace = "weather_place"
+        const val ShowWidgets = "widgets"
+        const val ShowPages = "pages"
     }
 }

@@ -16,14 +16,16 @@ import android.util.Log
 import android.util.SizeF
 import android.widget.Toast
 import com.rigatoni534.hearth.apps.ShortcutStore
+import com.rigatoni534.hearth.better.Betters
 import com.rigatoni534.hearth.home.HomeItem
 import com.rigatoni534.hearth.home.HomeLayout
 import kotlin.math.ceil
 
 /** Something that can be added to the homescreen, besides an app. */
 sealed interface Adding {
-    /** One of Hearth's own widgets, that change with their size and with what's going on. */
-    data class Better(val which: String) : Adding
+    /** One that Hearth draws: its own weather, or what another app describes ([Betters]). */
+    /** [label] is the place a weather widget is about. */
+    data class Better(val which: String, val label: String = "") : Adding
     class Widget(val info: AppWidgetProviderInfo) : Adding
     class Shortcut(val info: ShortcutInfo) : Adding
 
@@ -32,7 +34,7 @@ sealed interface Adding {
 }
 
 /** Hosts other apps' widgets, and takes care of what Android and those apps want to ask before one's added. */
-class Widgets(private val context: Context, private val layout: HomeLayout, private val shortcuts: ShortcutStore) {
+class Widgets(private val context: Context, private val layout: HomeLayout, private val shortcuts: ShortcutStore, private val betters: Betters) {
     val manager: AppWidgetManager = AppWidgetManager.getInstance(context)
     val host = AppWidgetHost(context, HostId)
     private val launcher = context.getSystemService(LauncherApps::class.java)
@@ -65,7 +67,12 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
 
     /** What [adding] is on the homescreen, before it has a place. */
     fun itemFor(adding: Adding): HomeItem = when (adding) {
-        is Adding.Better -> layout.better(adding.which)
+        is Adding.Better -> betters.find(adding.which)?.let { kind ->
+            val (w, h) = kind.cells
+            // Something that's as wide as a phone is half of a tablet.
+            val most = if (layout.size.columns >= 8) layout.size.columns / 2 else layout.size.columns
+            HomeItem(layout.newId(), HomeItem.Kind.Better, w = w.coerceAtMost(if (w == Betters.Whole) most else layout.size.columns), h = h.coerceAtMost(layout.size.rows), key = kind.key, label = kind.label)
+        } ?: layout.better(adding.which).copy(label = adding.label)
         is Adding.Widget -> {
             val (w, h) = cells(adding.info)
             HomeItem(
@@ -81,7 +88,13 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
     fun add(activity: Activity, adding: Adding, spot: HomeItem? = null) {
         val item = spot ?: layout.roomFor(itemFor(adding)) ?: return noRoom()
         when (adding) {
-            is Adding.Better -> put(item)
+            is Adding.Better -> {
+                val kind = betters.find(adding.which)
+                when {
+                    kind == null || betters.allowed(kind.app) -> if (put(item)) betters.added(item)
+                    else -> betters.ask(kind, item)
+                }
+            }
             is Adding.Widget -> {
                 val new = host.allocateAppWidgetId()
                 val wanted = Waiting(adding, item.copy(widget = new))
@@ -110,6 +123,15 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
                 }
             }
         }
+    }
+
+    /** The user said yes to [question]. */
+    fun allow(question: Betters.Question) {
+        betters.set(question.kind.app, Betters.Access.Allowed)
+        // One that's there already was only turned off.
+        if (question.spot != null && layout.items.any { it.id == question.spot.id }) return
+        val item = question.spot ?: layout.roomFor(itemFor(Adding.Better(question.kind.key))) ?: return noRoom()
+        if (put(item)) betters.added(item)
     }
 
     /** An answer to one of the questions above. */
@@ -166,8 +188,14 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
 
     fun remove(item: HomeItem) {
         layout.remove(item.id)
+        forget(item)
+    }
+
+    /** [item] isn't on the homescreen anymore, or won't be in a moment. */
+    fun forget(item: HomeItem) {
+        if (item.kind == HomeItem.Kind.Better) betters.removed(item)
         if (item.widget != 0) host.deleteAppWidgetId(item.widget)
-        if (item.kind == HomeItem.Kind.Shortcut && layout.items.none { it.key == item.key }) shortcuts.unpin(item.key)
+        if (item.kind == HomeItem.Kind.Shortcut && layout.items.none { it.key == item.key && it.id != item.id }) shortcuts.unpin(item.key)
     }
 
     private fun noRoom() = say("There's no room on the homescreen")
@@ -189,7 +217,11 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
 
     /** The sizes [item] can have. */
     fun limits(item: HomeItem): Limits {
-        if (item.kind == HomeItem.Kind.Better) return Limits(1..layout.size.columns, 1..maxOf(item.h, layout.size.rows * 2 / 3))
+        if (item.kind == HomeItem.Kind.Better) {
+            val kind = betters.find(item.key)?.takeIf { it.service == null } ?: return Limits(1..layout.size.columns, 1..maxOf(item.h, layout.size.rows * 2 / 3))
+            fun range(least: Int, most: Int?, now: Int, all: Int) = minOf(least, now)..(most ?: all).coerceIn(now, maxOf(all, now))
+            return Limits(range(kind.least.first, kind.most?.first, item.w, layout.size.columns), range(kind.least.second, kind.most?.second, item.h, layout.size.rows))
+        }
         val info = if (item.widget != 0) manager.getAppWidgetInfo(item.widget) else null
         if (info == null) return Limits(item.w..item.w, item.h..item.h)
         val density = context.resources.displayMetrics.density

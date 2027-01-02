@@ -23,7 +23,7 @@ import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import androidx.palette.graphics.Palette
 import com.google.common.util.concurrent.Futures
-import com.rigatoni534.hearth.BuildConfig
+import com.rigatoni534.hearth.better.Protocol
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.media.session.MediaController as PlatformController
 
-/** Where the lyrics are at, as PastaPlayer tells it. */
+/** Where the lyrics are at, as the music app tells it. */
 sealed interface LyricLine {
     /** Still looking, or there's nothing to say. */
     data object Quiet : LyricLine
@@ -42,7 +42,7 @@ sealed interface LyricLine {
         val index: Int,
         val line: String,
         val next: String?,
-        /** When each word is sung, from PastaPlayers that tell. */
+        /** When each word is sung, from apps that tell. */
         val words: List<Word> = emptyList(),
         /** How much early words light up, in ms. */
         val lead: Long = 0,
@@ -53,22 +53,25 @@ sealed interface LyricLine {
     data object None : LyricLine
     /** It has lyrics, but they don't say when each line is sung. */
     data object Untimed : LyricLine
-    /** Better Together is turned off in PastaPlayer. */
+    /** Better Together is turned off in the app. */
     data object Off : LyricLine
-    /** This PastaPlayer is from before it could share its lyrics. */
-    data object TooOld : LyricLine
+    /** The app doesn't share lyrics, or this version of it doesn't. */
+    data object Unknown : LyricLine
 }
 
 /**
- * Better Together with PastaPlayer. Connects a media controller to its playback service for the
+ * Better Together with a music app: any one that says it's a player ([Protocol.ActionPlayer]). Connects a media controller to its playback service for the
  * song and the buttons, and asks it for the lyrics, line by line. Everything here is Compose state,
  * and belongs to the main thread.
  *
- * It's only connected between [start] and [stop], so PastaPlayer isn't kept awake while nobody's
+ * It's only connected between [start] and [stop], so the app isn't kept awake while nobody's
  * looking at the homescreen.
  */
 @OptIn(UnstableApi::class)
-class PastaLink(private val context: Context, private val scope: CoroutineScope) {
+class PlayerLink(private val context: Context, private val scope: CoroutineScope, val app: String) {
+    /** What the app's called. */
+    val name: String = runCatching { context.packageManager.run { getApplicationInfo(app, 0).loadLabel(this).toString() } }.getOrDefault("The app")
+
     enum class Status { Missing, Connecting, Connected }
 
     data class Song(val id: String, val title: String, val artist: String?, val durationMs: Long)
@@ -126,7 +129,7 @@ class PastaLink(private val context: Context, private val scope: CoroutineScope)
 
     fun open() {
         val apps = context.packageManager
-        (apps.getLaunchIntentForPackage(PastaPlayer) ?: apps.getLeanbackLaunchIntentForPackage(PastaPlayer))
+        (apps.getLaunchIntentForPackage(app) ?: apps.getLeanbackLaunchIntentForPackage(app))
             ?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
@@ -149,7 +152,7 @@ class PastaLink(private val context: Context, private val scope: CoroutineScope)
             val c = try {
                 Futures.getDone(future)
             } catch (e: Exception) {
-                Log.i(Tag, "Couldn't connect to PastaPlayer: $e")
+                Log.i(Tag, "Couldn't connect to $app: $e")
                 connecting = null
                 again()
                 return@addListener
@@ -171,7 +174,7 @@ class PastaLink(private val context: Context, private val scope: CoroutineScope)
         connecting = null
     }
 
-    /** PastaPlayer went away (an update, say): try again in a moment, as long as someone's looking. */
+    /** The app went away (an update, say): try again in a moment, as long as someone's looking. */
     private fun again() {
         retry?.cancel()
         retry = scope.launch {
@@ -180,15 +183,14 @@ class PastaLink(private val context: Context, private val scope: CoroutineScope)
         }
     }
 
-    /** PastaPlayer's playback service: by Better Together's own action, or the media one it had before that. */
-    private fun findPlayer(): ComponentName? = listOf(ActionPlayer, "androidx.media3.session.MediaSessionService").firstNotNullOfOrNull { action ->
-        context.packageManager.queryIntentServices(Intent(action).setPackage(PastaPlayer), PackageManager.MATCH_ALL)
+    /** The app's playback service. */
+    private fun findPlayer(): ComponentName? = 
+        context.packageManager.queryIntentServices(Intent(Protocol.ActionPlayer).setPackage(app), PackageManager.MATCH_ALL)
             .firstOrNull()?.serviceInfo?.let { ComponentName(it.packageName, it.name) }
-    }
 
     private val listener = object : MediaController.Listener {
         override fun onDisconnected(controller: MediaController) {
-            if (controller !== this@PastaLink.controller) return
+            if (controller !== this@PlayerLink.controller) return
             letGo()
             forget()
             if (started) again()
@@ -285,7 +287,7 @@ class PastaLink(private val context: Context, private val scope: CoroutineScope)
     private fun askLyrics(c: MediaController) {
         val command = SessionCommand(CommandLyrics, Bundle.EMPTY)
         if (!c.isSessionCommandAvailable(command)) {
-            lyrics = LyricLine.TooOld
+            lyrics = LyricLine.Unknown
             return
         }
         val answer = c.sendCustomCommand(command, Bundle().apply { putBoolean("subscribe", true) })
@@ -328,8 +330,6 @@ class PastaLink(private val context: Context, private val scope: CoroutineScope)
 
     private companion object {
         const val Tag = "BetterTogether"
-        const val PastaPlayer = BuildConfig.PASTAPLAYER
-        const val ActionPlayer = "com.rigatoni534.coolintegration.PLAYER"
         const val CommandLyrics = "com.rigatoni534.coolintegration.LYRICS"
     }
 }

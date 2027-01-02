@@ -39,6 +39,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "3g"
+                it.testLogging.showStandardStreams = true
+                // Draws the screens the way a phone does, glass and all.
+                it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                it.systemProperty("screens", layout.buildDirectory.dir("screens").get().asFile.path)
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -65,4 +78,9 @@ dependencies {
     implementation(libs.androidx.compose.material3)
 
     testImplementation(libs.junit)
+    // Opens the real screens, without a phone.
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

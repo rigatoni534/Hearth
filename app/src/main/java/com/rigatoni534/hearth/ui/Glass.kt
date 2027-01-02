@@ -68,19 +68,27 @@ fun <T> Choices(all: List<T>, now: T, name: (T) -> String, onPick: (T) -> Unit, 
 
 /** A search bar. [onGo] is the button on the keyboard. */
 @Composable
-fun SearchField(text: String, hint: String, onText: (String) -> Unit, onGo: () -> Unit, modifier: Modifier = Modifier) {
+fun SearchField(text: String, hint: String, onText: (String) -> Unit, onGo: () -> Unit, modifier: Modifier = Modifier) =
+    TextBar(text, hint, onText, onGo, modifier, R.drawable.ms_search, ImeAction.Go)
+
+/** One line to type in. */
+@Composable
+fun TextBar(
+    text: String, hint: String, onText: (String) -> Unit, onGo: () -> Unit, modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null, action: ImeAction = ImeAction.Done,
+) {
     val scheme = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyLarge
     Row(modifier.height(52.dp).background(scheme.surfaceContainerHighest, CircleShape).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        SmallIcon(R.drawable.ms_search)
+        if (icon != null) SmallIcon(icon)
         BasicTextField(
             text, onText,
-            Modifier.weight(1f).padding(start = 12.dp).semantics { contentDescription = hint },
+            Modifier.weight(1f).padding(start = if (icon != null) 12.dp else 0.dp).semantics { contentDescription = hint },
             textStyle = style.copy(color = scheme.onSurface),
             singleLine = true,
             cursorBrush = SolidColor(scheme.primary),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { onGo() }),
+            keyboardOptions = KeyboardOptions(imeAction = action),
+            keyboardActions = KeyboardActions { onGo() },
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) Text(hint, style = style, color = scheme.onSurfaceVariant, maxLines = 1)

@@ -62,7 +62,7 @@ fun Sheet(frost: Backdrop?, full: Boolean, onGone: () -> Unit, content: @Composa
                 .fillMaxWidth()
                 .offset { IntOffset(0, ((1f - sheet.open) * sheet.height).toInt()) }
                 .onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f) }
-                .frosted(frost, shape, MaterialTheme.colorScheme.surfaceContainer)
+                .frosted(frost, shape, MaterialTheme.colorScheme.surfaceContainer, popup = true)
                 .clip(shape)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Vertical, onDragStopped = { sheet.letGo(it) })

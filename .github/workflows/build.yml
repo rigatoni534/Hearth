@@ -3,7 +3,9 @@
 #   Hearth-<version>.apk      phones and tablets
 #   Hearth-TV-<version>.apk   Android TV and Google TV
 #
-# It runs on every push to main and TV, on pull requests, and as the first part of a release (release.yml).
+# The tests open the real screens, and keep pictures of them there too.
+#
+# It runs on every push to main, TV and the branch of a new version, on pull requests, and as the first part of a release (release.yml).
 # The version is appVersion in app/build.gradle.kts.
 #
 # Repository secrets (Settings > Secrets and variables > Actions), the same three as PastaPlayer's:
@@ -15,7 +17,7 @@ name: Build
 
 on:
   push:
-    branches: [main, TV]
+    branches: [main, TV, "[0-9]+.[0-9]+.[0-9]+"]
   pull_request:
   workflow_call:
     inputs:
@@ -32,6 +34,40 @@ permissions:
   contents: read
 
 jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install the Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Run the tests
+        run: bash ./gradlew --parallel :app:testDebugUnitTest
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: app/build/screens/*.png
+          retention-days: 7
+          if-no-files-found: ignore
+
   apks:
     name: Standard and TV APKs
     runs-on: ubuntu-latest

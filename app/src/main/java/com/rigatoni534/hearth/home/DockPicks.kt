@@ -11,12 +11,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rigatoni534.hearth.Prefs
 import com.rigatoni534.hearth.apps.AppStore
+import com.rigatoni534.hearth.apps.Looks
 import com.rigatoni534.hearth.apps.Usage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Fills the dock's empty places with apps that are opened often and aren't on the homescreen yet. */
-class DockPicks(private val context: Context, private val apps: AppStore, private val layout: HomeLayout, private val usage: Usage, private val prefs: Prefs) {
+class DockPicks(
+    private val context: Context, private val apps: AppStore, private val layout: HomeLayout, private val usage: Usage, private val prefs: Prefs,
+    private val looks: Looks,
+) {
     /** The app in each empty place, by its key. */
     var picks by mutableStateOf<Map<Int, String>>(emptyMap())
         private set
@@ -34,7 +38,7 @@ class DockPicks(private val context: Context, private val apps: AppStore, privat
             val opened = usage.byKey()
             val seen = usage.byPackage()
             val usual = usualPackages()
-            all.filter { it.key !in here }.mapNotNull { app ->
+            all.filter { it.key !in here && !looks.of(it.key).hidden && !apps.isHearth(it) }.mapNotNull { app ->
                 val own = app.user == android.os.Process.myUserHandle()
                 val often = maxOf(opened[app.key] ?: 0.0, if (own) seen[app.component.packageName] ?: 0.0 else 0.0)
                 // Until there's something to go by: what most people keep there.

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<better-widgets xmlns:android="http://schemas.android.com/apk/res/android">
+    <better-widget id="stats" android:label="Sample stats" android:description="@string/sample_stats" android:icon="@drawable/ms_text_fields" size="4x2" min_size="2x1" />
+    <better-widget id="parts" android:label="Every part" size="4x3" />
+</better-widgets>

@@ -78,13 +78,13 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
- * The Better Widget: PastaPlayer on the homescreen, through Better Together. It always fills the size
+ * The Better Widget of a music app: PastaPlayer, or any other that lets Hearth in through Better Together. It always fills the size
  * it's given, whatever the lyrics do, and shows more the bigger that is: from just the cover with a play
  * button to the song, the words being sung, the seek bar and all the buttons. Tap it anywhere else to
- * open PastaPlayer.
+ * open the app.
  */
 @Composable
-fun BetterWidget(pasta: PastaLink, frost: Backdrop?, modifier: Modifier = Modifier) {
+fun PlayerWidget(player: PlayerLink, frost: Backdrop?, modifier: Modifier = Modifier) {
     val press = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(pressedCorner(press, 28.dp, 40.dp))
     BoxWithConstraints(
@@ -93,136 +93,136 @@ fun BetterWidget(pasta: PastaLink, frost: Backdrop?, modifier: Modifier = Modifi
             .pressSquish(press, 0.98f)
             .frosted(frost, shape, MaterialTheme.colorScheme.surfaceContainerHigh)
             .clip(shape)
-            .clickable(press, LocalIndication.current, enabled = pasta.status != PastaLink.Status.Missing, onClick = pasta::open),
+            .clickable(press, LocalIndication.current, enabled = player.status != PlayerLink.Status.Missing, onClick = player::open),
         contentAlignment = Alignment.Center,
     ) {
         val w = maxWidth
         val h = maxHeight
         when {
-            w < 130.dp && h < 130.dp -> Tiny(pasta)
-            w < 130.dp -> Tower(pasta, h)
-            h < 130.dp -> Strip(pasta, w, h)
-            w < 240.dp -> Square(pasta, h)
-            h < 250.dp -> Medium(pasta, h)
-            else -> Large(pasta, h)
+            w < 130.dp && h < 130.dp -> Tiny(player)
+            w < 130.dp -> Tower(player, h)
+            h < 130.dp -> Strip(player, w, h)
+            w < 240.dp -> Square(player, h)
+            h < 250.dp -> Medium(player, h)
+            else -> Large(player, h)
         }
     }
 }
 
 /** One cell: the cover, which plays and pauses. */
 @Composable
-private fun Tiny(pasta: PastaLink) {
+private fun Tiny(player: PlayerLink) {
     Box(Modifier.padding(8.dp).aspectRatio(1f), contentAlignment = Alignment.Center) {
-        Cover(pasta, Modifier.fillMaxSize())
-        if (pasta.song != null) PlayButton(pasta, 40.dp)
+        Cover(player, Modifier.fillMaxSize())
+        if (player.song != null) PlayButton(player, 40.dp)
     }
 }
 
 /** One cell wide: the cover and the buttons under each other. */
 @Composable
-private fun Tower(pasta: PastaLink, h: Dp) {
+private fun Tower(player: PlayerLink, h: Dp) {
     Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
-        Cover(pasta, Modifier.size(60.dp))
-        if (pasta.song == null) return@Column
-        PlayButton(pasta, 48.dp)
-        if (h >= 220.dp) RoundButton(R.drawable.ms_skip_next_fill, "Next song", 44.dp, pasta::next)
-        if (h >= 300.dp) RoundButton(R.drawable.ms_skip_previous_fill, "Previous song", 44.dp, pasta::previous)
+        Cover(player, Modifier.size(60.dp))
+        if (player.song == null) return@Column
+        PlayButton(player, 48.dp)
+        if (h >= 220.dp) RoundButton(R.drawable.ms_skip_next_fill, "Next song", 44.dp, player::next)
+        if (h >= 300.dp) RoundButton(R.drawable.ms_skip_previous_fill, "Previous song", 44.dp, player::previous)
     }
 }
 
 /** One cell tall: the song in a row. The words take the artist's place while there's singing. */
 @Composable
-private fun Strip(pasta: PastaLink, w: Dp, h: Dp) {
+private fun Strip(player: PlayerLink, w: Dp, h: Dp) {
     val side = (h - 24.dp).coerceIn(36.dp, 72.dp)
     Row(
         Modifier.fillMaxSize().padding(horizontal = 14.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Cover(pasta, Modifier.size(side))
-        if (w >= 240.dp) Titles(pasta, Modifier.weight(1f), singing = true) else Box(Modifier.weight(1f))
-        if (pasta.song == null) return@Row
-        PlayButton(pasta, 52.dp)
-        if (w >= 300.dp) RoundButton(R.drawable.ms_skip_next_fill, "Next song", 44.dp, pasta::next)
+        Cover(player, Modifier.size(side))
+        if (w >= 240.dp) Titles(player, Modifier.weight(1f), singing = true) else Box(Modifier.weight(1f))
+        if (player.song == null) return@Row
+        PlayButton(player, 52.dp)
+        if (w >= 300.dp) RoundButton(R.drawable.ms_skip_next_fill, "Next song", 44.dp, player::next)
     }
 }
 
 /** Two cells wide. */
 @Composable
-private fun Square(pasta: PastaLink, h: Dp) {
+private fun Square(player: PlayerLink, h: Dp) {
     val roomy = h >= 260.dp
     Column(Modifier.fillMaxSize().padding(14.dp), Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Cover(pasta, Modifier.size(64.dp))
-            if (!roomy && pasta.song != null) PlayButton(pasta, 52.dp)
+            Cover(player, Modifier.size(64.dp))
+            if (!roomy && player.song != null) PlayButton(player, 52.dp)
         }
-        Titles(pasta, Modifier.fillMaxWidth(), singing = false)
-        LyricsBox(pasta, Modifier.weight(1f).fillMaxWidth())
-        if (roomy && pasta.song != null) Buttons(pasta, 48.dp)
+        Titles(player, Modifier.fillMaxWidth(), singing = false)
+        LyricsBox(player, Modifier.weight(1f).fillMaxWidth())
+        if (roomy && player.song != null) Buttons(player, 48.dp)
     }
 }
 
 /** The whole width, two cells tall. */
 @Composable
-private fun Medium(pasta: PastaLink, h: Dp) {
+private fun Medium(player: PlayerLink, h: Dp) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Cover(pasta, Modifier.size(56.dp))
-            Titles(pasta, Modifier.weight(1f), singing = false)
-            if (pasta.song == null) return@Row
-            PlayButton(pasta, 52.dp)
-            RoundButton(R.drawable.ms_skip_next_fill, "Next song", 44.dp, pasta::next)
+            Cover(player, Modifier.size(56.dp))
+            Titles(player, Modifier.weight(1f), singing = false)
+            if (player.song == null) return@Row
+            PlayButton(player, 52.dp)
+            RoundButton(R.drawable.ms_skip_next_fill, "Next song", 44.dp, player::next)
         }
-        LyricsBox(pasta, Modifier.weight(1f).fillMaxWidth())
-        if (h >= 165.dp) pasta.song?.let { Seek(pasta, it, times = false) }
+        LyricsBox(player, Modifier.weight(1f).fillMaxWidth())
+        if (h >= 165.dp) player.song?.let { Seek(player, it, times = false) }
     }
 }
 
 /** The whole width, three cells or more: everything. */
 @Composable
-private fun Large(pasta: PastaLink, h: Dp) {
+private fun Large(player: PlayerLink, h: Dp) {
     val big = h >= 360.dp
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Cover(pasta, Modifier.size(if (big) 80.dp else 64.dp))
-            Titles(pasta, Modifier.weight(1f), singing = false, big = true)
+            Cover(player, Modifier.size(if (big) 80.dp else 64.dp))
+            Titles(player, Modifier.weight(1f), singing = false, big = true)
         }
-        LyricsBox(pasta, Modifier.weight(1f).fillMaxWidth())
-        pasta.song?.let {
-            Seek(pasta, it, times = true)
-            Buttons(pasta, if (big) 60.dp else 52.dp)
+        LyricsBox(player, Modifier.weight(1f).fillMaxWidth())
+        player.song?.let {
+            Seek(player, it, times = true)
+            Buttons(player, if (big) 60.dp else 52.dp)
         }
     }
 }
 
 /** The song and who it's by. Or, when there's no room for the words anywhere else, the line that's being sung. */
 @Composable
-internal fun Titles(pasta: PastaLink, modifier: Modifier, singing: Boolean, big: Boolean = false) {
-    val song = pasta.song
+internal fun Titles(player: PlayerLink, modifier: Modifier, singing: Boolean, big: Boolean = false) {
+    val song = player.song
     val title = when {
         song != null -> song.title
-        pasta.status == PastaLink.Status.Missing -> "PastaPlayer isn't installed"
-        pasta.status == PastaLink.Status.Connecting -> "PastaPlayer"
+        player.status == PlayerLink.Status.Missing -> "${player.name} isn't there"
+        player.status == PlayerLink.Status.Connecting -> player.name
         else -> "Ready when you are"
     }
     val under = when {
         song != null -> song.artist
-        pasta.status == PastaLink.Status.Connected -> "Open PastaPlayer"
+        player.status == PlayerLink.Status.Connected -> "Open ${player.name}"
         else -> null
     }
     val type = MaterialTheme.typography
     val scheme = MaterialTheme.colorScheme
     Column(modifier) {
         MarqueeText(title, if (big) type.titleLargeEmphasized else type.titleMediumEmphasized, color = scheme.onSurface, align = TextAlign.Start)
-        val line = (pasta.lyrics as? LyricLine.Synced)?.takeIf { singing && song != null && it.line.isNotBlank() }
-        if (line != null) SungLine(pasta, line, type.bodyMediumEmphasized, 1)
+        val line = (player.lyrics as? LyricLine.Synced)?.takeIf { singing && song != null && it.line.isNotBlank() }
+        if (line != null) SungLine(player, line, type.bodyMediumEmphasized, 1)
         else under?.let { MarqueeText(it, type.bodyMedium, color = scheme.onSurfaceVariant, align = TextAlign.Start) }
     }
 }
 
 /** The cover turns slowly in a cookie while the song plays, like a record. */
 @Composable
-internal fun Cover(pasta: PastaLink, modifier: Modifier) {
-    val spin = rememberSpin(pasta.playing)
+internal fun Cover(player: PlayerLink, modifier: Modifier) {
+    val spin = rememberSpin(player.playing)
     val motion = MaterialTheme.motionScheme
     Box(
         modifier
@@ -231,7 +231,7 @@ internal fun Cover(pasta: PastaLink, modifier: Modifier) {
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(pasta.cover, transitionSpec = { expressiveSwap(motion) }, label = "cover") { art ->
+        AnimatedContent(player.cover, transitionSpec = { expressiveSwap(motion) }, label = "cover") { art ->
             if (art != null) {
                 Image(art.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
@@ -247,8 +247,8 @@ internal fun Cover(pasta: PastaLink, modifier: Modifier) {
 
 /** The line being sung, as big as fits here, with the next one under it if there's room; or a word on why there isn't one. */
 @Composable
-internal fun LyricsBox(pasta: PastaLink, modifier: Modifier) {
-    if (pasta.song == null) return Box(modifier)
+internal fun LyricsBox(player: PlayerLink, modifier: Modifier) {
+    if (player.song == null) return Box(modifier)
     val motion = MaterialTheme.motionScheme
     val type = MaterialTheme.typography
     BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.CenterStart) {
@@ -267,7 +267,7 @@ internal fun LyricsBox(pasta: PastaLink, modifier: Modifier) {
         val withNext = maxHeight >= line * 2 + nextLine
         val lines = ((maxHeight - if (withNext) nextLine else 0.dp) / line).toInt().coerceIn(1, 4)
         AnimatedContent(
-            pasta.lyrics,
+            player.lyrics,
             transitionSpec = {
                 (slideInVertically(motion.defaultSpatialSpec()) { it / 2 } + fadeIn(motion.defaultEffectsSpec()))
                     .togetherWith(slideOutVertically(motion.defaultSpatialSpec()) { -it / 2 } + fadeOut(motion.fastEffectsSpec()))
@@ -278,15 +278,15 @@ internal fun LyricsBox(pasta: PastaLink, modifier: Modifier) {
         ) { now ->
             when (now) {
                 is LyricLine.Synced -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    SungLine(pasta, now, style, lines)
+                    SungLine(player, now, style, lines)
                     if (withNext) now.next?.let {
                         Text(it, style = nextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 LyricLine.None -> Note("No lyrics")
                 LyricLine.Untimed -> Note("Lyrics aren't timed")
-                LyricLine.Off -> Note("Play together is off in PastaPlayer")
-                LyricLine.TooOld -> Note("Update PastaPlayer for lyrics")
+                LyricLine.Off -> Note("Better Together is off in ${player.name}")
+                LyricLine.Unknown -> Note("${player.name} doesn't share its lyrics")
                 LyricLine.Quiet -> Unit
             }
         }
@@ -299,21 +299,21 @@ private fun Note(text: String) =
 
 /** A line whose words fill with colour as they're sung. Without times for its words, all of it is lit. */
 @Composable
-private fun SungLine(pasta: PastaLink, line: LyricLine.Synced, style: TextStyle, maxLines: Int) {
+private fun SungLine(player: PlayerLink, line: LyricLine.Synced, style: TextStyle, maxLines: Int) {
     val sung = MaterialTheme.colorScheme.primary
     if (line.words.isEmpty()) {
         Text(line.line.ifBlank { "♪" }, style = style, color = sung, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         return
     }
     var laid by remember(line.line) { mutableStateOf<TextLayoutResult?>(null) }
-    var now by remember { mutableLongStateOf(pasta.positionMs) }
-    LaunchedEffect(pasta.playing, line) {
-        now = pasta.positionMs
-        if (pasta.playing) keepMoving { now = pasta.positionMs }
+    var now by remember { mutableLongStateOf(player.positionMs) }
+    LaunchedEffect(player.playing, line) {
+        now = player.positionMs
+        if (player.playing) keepMoving { now = player.positionMs }
         // It can be moved while it's paused.
         while (true) {
             delay(250)
-            now = pasta.positionMs
+            now = player.positionMs
         }
     }
     Text(
@@ -354,27 +354,27 @@ private fun SungLine(pasta: PastaLink, line: LyricLine.Synced, style: TextStyle,
 // ---- Buttons and the seek bar ----
 
 @Composable
-internal fun Seek(pasta: PastaLink, song: PastaLink.Song, times: Boolean) {
-    var position by remember(song.id) { mutableLongStateOf(pasta.positionMs) }
+internal fun Seek(player: PlayerLink, song: PlayerLink.Song, times: Boolean) {
+    var position by remember(song.id) { mutableLongStateOf(player.positionMs) }
     /** Where the finger is, while it's dragging. */
     var dragged by remember(song.id) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(song.id, pasta.playing) {
+    LaunchedEffect(song.id, player.playing) {
         // Also while it's paused: it can be moved from PastaPlayer.
         while (true) {
-            position = pasta.positionMs
-            delay(if (pasta.playing) 250 else 1_000)
+            position = player.positionMs
+            delay(if (player.playing) 250 else 1_000)
         }
     }
     val fraction = dragged ?: if (song.durationMs > 0) (position.toFloat() / song.durationMs).coerceIn(0f, 1f) else 0f
     Column {
         WavySeekBar(
             fraction = fraction,
-            playing = pasta.playing,
+            playing = player.playing,
             onDrag = { dragged = it },
             onSeek = {
                 dragged = null
                 position = (it * song.durationMs).toLong()
-                pasta.seekTo(position)
+                player.seekTo(position)
             },
         )
         // Where it is (or where the finger is), and how long the song is.
@@ -396,22 +396,22 @@ private fun songTime(ms: Long): String {
 
 /** Play or pause on its own. Round while it's paused, squarer while it plays. */
 @Composable
-private fun PlayButton(pasta: PastaLink, size: Dp) {
+private fun PlayButton(player: PlayerLink, size: Dp) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
     val press = remember { MutableInteractionSource() }
     val held by press.collectIsPressedAsState()
-    val round by animateFloatAsState(if (held) 0.2f else if (pasta.playing) 0.32f else 0.5f, motion.fastSpatialSpec(), label = "corner")
+    val round by animateFloatAsState(if (held) 0.2f else if (player.playing) 0.32f else 0.5f, motion.fastSpatialSpec(), label = "corner")
     Box(
         Modifier
             .size(size)
             .pressSquish(press, 0.92f)
             .clip(RoundedCornerShape(size * round.coerceIn(0f, 0.5f)))
             .background(scheme.primary)
-            .clickable(press, LocalIndication.current, enabled = pasta.song != null, role = Role.Button, onClick = pasta::toggle),
+            .clickable(press, LocalIndication.current, enabled = player.song != null, role = Role.Button, onClick = player::toggle),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(pasta.playing, transitionSpec = { expressiveSwap(motion, 0.5f) }, label = "play") { on ->
+        AnimatedContent(player.playing, transitionSpec = { expressiveSwap(motion, 0.5f) }, label = "play") { on ->
             Icon(painterResource(if (on) R.drawable.ms_pause_fill else R.drawable.ms_play_arrow_fill), if (on) "Pause" else "Play", Modifier.size(size * 0.5f), scheme.onPrimary)
         }
     }
@@ -430,17 +430,17 @@ private fun RoundButton(@DrawableRes icon: Int, label: String, size: Dp, onClick
 
 /** Previous, play and next. The one that's held stretches and pushes the others aside. */
 @Composable
-private fun Buttons(pasta: PastaLink, height: Dp) {
+private fun Buttons(player: PlayerLink, height: Dp) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PushButton(R.drawable.ms_skip_previous_fill, "Previous song", 1f, c.secondaryContainer, c.onSecondaryContainer, 30.dp, pasta::previous)
+        PushButton(R.drawable.ms_skip_previous_fill, "Previous song", 1f, c.secondaryContainer, c.onSecondaryContainer, 30.dp, player::previous)
         // Round while it's paused, squarer while it plays.
         PushButton(
-            if (pasta.playing) R.drawable.ms_pause_fill else R.drawable.ms_play_arrow_fill,
-            if (pasta.playing) "Pause" else "Play",
-            1.6f, c.primary, c.onPrimary, if (pasta.playing) 18.dp else 30.dp, pasta::toggle,
+            if (player.playing) R.drawable.ms_pause_fill else R.drawable.ms_play_arrow_fill,
+            if (player.playing) "Pause" else "Play",
+            1.6f, c.primary, c.onPrimary, if (player.playing) 18.dp else 30.dp, player::toggle,
         )
-        PushButton(R.drawable.ms_skip_next_fill, "Next song", 1f, c.secondaryContainer, c.onSecondaryContainer, 30.dp, pasta::next)
+        PushButton(R.drawable.ms_skip_next_fill, "Next song", 1f, c.secondaryContainer, c.onSecondaryContainer, 30.dp, player::next)
     }
 }
 
