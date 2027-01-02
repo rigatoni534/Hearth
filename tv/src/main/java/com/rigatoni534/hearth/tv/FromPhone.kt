@@ -112,8 +112,8 @@ internal class PictureDrop(private val biggest: Int, private val clear: Boolean,
                 val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(body, 0, length, size)
                 if (size.outWidth in 1..8192 && size.outHeight in 1..8192) {
-                    say("200 OK", "text/plain", "ok".toByteArray())
                     onPicture(body)
+                    say("200 OK", "text/plain", "ok".toByteArray())
                 } else say("415 Unsupported Media Type", "text/plain", "That's no picture".toByteArray())
             }
             else -> say("400 Bad Request", "text/plain", "That's too big".toByteArray())
