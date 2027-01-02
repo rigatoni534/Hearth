@@ -123,7 +123,7 @@ class TvScreensTest {
         File(folder, "tv-$name.png").outputStream().use { front().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun press(vararg keys: Key) {
+    private fun press(keys: List<Key>) {
         for (key in keys) {
             front().performKeyInput { pressKey(key) }
             go(400)
@@ -195,7 +195,7 @@ class TvScreensTest {
         save("home")
         tv.brand = Brand.Hearth
         tv.square = true
-        press(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight)
+        press(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
         save("home-hearth-icons")
         tv.brand = Brand.Own
         tv.brandName = "Living room"
@@ -217,7 +217,7 @@ class TvScreensTest {
         save("apps")
         tv.square = true
         go(900)
-        press(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight)
+        press(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
         save("apps-icons")
     }
 
@@ -246,7 +246,7 @@ class TvScreensTest {
         Thread.sleep(800)
         go(900)
         save("wallpapers")
-        press(Key.DirectionDown, Key.DirectionDown)
+        press(listOf(Key.DirectionDown, Key.DirectionDown))
         Thread.sleep(500)
         go(900)
         save("wallpapers-down")
@@ -260,13 +260,13 @@ class TvScreensTest {
         weather()
         go(900)
         save("weather")
-        press(Key.DirectionRight)
+        press(listOf(Key.DirectionRight))
         save("weather-next")
-        press(Key.DirectionDown)
+        press(listOf(Key.DirectionDown))
         save("weather-down-1")
-        press(Key.DirectionDown)
+        press(listOf(Key.DirectionDown))
         save("weather-down-2")
-        repeat(14) { press(Key.DirectionDown) }
+        repeat(14) { press(listOf(Key.DirectionDown)) }
         save("weather-down-end")
         ok("Places")
         save("places")
