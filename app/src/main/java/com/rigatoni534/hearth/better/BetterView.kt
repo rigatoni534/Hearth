@@ -88,6 +88,7 @@ import com.kyant.backdrop.Backdrop
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
+import com.rigatoni534.hearth.BuildConfig
 import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.home.HomeItem
 import com.rigatoni534.hearth.home.IconImage
@@ -212,7 +213,7 @@ private fun Waiting(kind: BetterKind?, why: String?) = BoxWithConstraints(conten
 @Composable
 fun BetterIcon(kind: BetterKind, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val app = context.hearth.apps.ofPackage(kind.app)
+    val app = if (BuildConfig.TV) null else context.hearth.apps.ofPackage(kind.app)
     val own by produceState<ImageBitmap?>(null, kind) {
         if (kind.icon != 0 || app == null) value = withContext(Dispatchers.IO) {
             runCatching {

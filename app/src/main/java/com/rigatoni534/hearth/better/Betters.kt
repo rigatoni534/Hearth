@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.edit
+import com.rigatoni534.hearth.BuildConfig
 import com.rigatoni534.hearth.home.HomeItem
 import com.rigatoni534.hearth.home.HomeLayout
 import java.security.MessageDigest
@@ -115,7 +116,7 @@ class Betters(private val context: Context, private val scope: CoroutineScope, p
         apps = found
         looked = true
         // Ones that were on the homescreen before there was anything to allow: the user put them there.
-        if (!saved.getBoolean(Moved, false)) {
+        if (!BuildConfig.TV && !saved.getBoolean(Moved, false)) {
             layout.items.filter { it.kind == HomeItem.Kind.Better }.mapNotNull { find(it.key) }.forEach { set(it.app, Access.Allowed) }
             saved.edit { putBoolean(Moved, true) }
         }
@@ -140,7 +141,7 @@ class Betters(private val context: Context, private val scope: CoroutineScope, p
     internal fun asks(app: String, id: String): PendingIntent {
         asked[app] = id
         return PendingIntent.getActivity(
-            context, app.hashCode(), Intent(context, com.rigatoni534.hearth.MainActivity::class.java).putExtra(Asked, app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            context, app.hashCode(), Intent().setClassName(context, homescreen).putExtra(Asked, app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
@@ -286,6 +287,9 @@ class Betters(private val context: Context, private val scope: CoroutineScope, p
         const val Whole = 99
         const val Asked = "better_asked"
         private const val Moved = "#moved"
+
+        /** The TV has a homescreen of its own. */
+        private val homescreen = if (BuildConfig.TV) "com.rigatoni534.hearth.tv.TvActivity" else "com.rigatoni534.hearth.MainActivity"
         private const val Android = "http://schemas.android.com/apk/res/android"
         internal const val Tag = "BetterWidgets"
     }
