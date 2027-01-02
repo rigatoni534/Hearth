@@ -59,6 +59,8 @@ class PagesTest : Screens("pages") {
         layout.addPage()
         layout.place(layout.spotFor(HomeItem(layout.newId(), HomeItem.Kind.App, key = keyOf("Roblox")), HomeItem.Place.Grid, 1, 1, 1)!!)
         go()
+        // A new page comes into view by itself.
+        swipe(left = false)
         val from = where("Maps")
         hold(from)
         moveTo(from + Offset(0f, 300f), 900)

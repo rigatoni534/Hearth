@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -87,6 +88,12 @@ abstract class Screens(private val tag: String) {
     protected fun save(name: String) {
         val folder = File(System.getProperty("screens") ?: return).apply { mkdirs() }
         File(folder, "$tag-$name.png").outputStream().use { root().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** A question is a window of its own. */
+    protected fun saveQuestion(name: String) {
+        val folder = File(System.getProperty("screens") ?: return).apply { mkdirs() }
+        File(folder, "$tag-$name.png").outputStream().use { rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     protected fun keyOf(name: String) = entries.first { it.ownLabel == name }.key

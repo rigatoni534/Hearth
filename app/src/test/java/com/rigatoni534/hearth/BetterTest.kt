@@ -22,6 +22,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /** Widgets that other apps describe, and Hearth draws. */
@@ -31,6 +32,9 @@ class BetterTest : Screens("better") {
     private fun better(id: String) = layout.items.firstOrNull { it.key == "$me/$id" }
     private fun shows(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
+    /** Android tells a provider who's calling. Here, the test has to. */
+    private fun callFromMe(authority: String) = app.contentResolver.acquireContentProviderClient(authority)!!.use { Shadows.shadowOf(it.localContentProvider).setCallingPackage(me) }
+
     private fun look() {
         runBlocking { app.betters.look() }
         go()
@@ -39,6 +43,7 @@ class BetterTest : Screens("better") {
     @Test fun adding() {
         home()
         look()
+        callFromMe("$me.sample")
         val kinds = app.betters.apps.single { it.name == me }.widgets
         assertEquals(listOf("stats", "parts"), kinds.map { it.id })
         assertEquals("Words, a week of bars and some themes", kinds[0].about)
@@ -52,9 +57,7 @@ class BetterTest : Screens("better") {
         // Nothing's there, and the app isn't called, until the user says yes.
         assertNull(better("stats"))
         assertTrue(app.betters.shown.isEmpty())
-        front = 1
-        save("question")
-        front = 0
+        saveQuestion("question")
         rule.onNodeWithText("Not now").performClick()
         go()
         assertNull(better("stats"))
@@ -105,6 +108,7 @@ class BetterTest : Screens("better") {
         home()
         look()
         val host = app.packageManager.queryIntentContentProviders(Intent("com.rigatoni534.betterwidgets.HOST"), 0).single().providerInfo.authority
+        callFromMe(host)
         fun call(method: String, arg: String? = null): Bundle = app.contentResolver.call(Uri.parse("content://$host"), method, arg, null)!!
         assertEquals("new", call("hello").getString("status"))
         assertNotNull(call("request_add", "parts").getParcelable("confirm"))
@@ -113,9 +117,7 @@ class BetterTest : Screens("better") {
         assertNull(app.betters.question)
         app.betters.showAsked(me)
         go(1200)
-        front = 1
-        save("asked")
-        front = 0
+        saveQuestion("asked")
         rule.onNodeWithText("Never").performClick()
         go()
         assertEquals("blocked", call("hello").getString("status"))

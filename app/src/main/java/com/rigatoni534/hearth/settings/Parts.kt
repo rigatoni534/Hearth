@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -74,6 +76,7 @@ import com.rigatoni534.hearth.seasons.Costume
 import com.rigatoni534.hearth.seasons.Holiday
 import com.rigatoni534.hearth.seasons.Look
 import com.rigatoni534.hearth.seasons.Pick
+import com.rigatoni534.hearth.search.WebEngine
 import com.rigatoni534.hearth.seasons.costumes
 import com.rigatoni534.hearth.seasons.or
 import com.rigatoni534.hearth.shapes.BouncingShapes
@@ -103,6 +106,7 @@ internal fun PartContent(part: Part) {
             Part.Home -> HomePart(hearth)
             Part.Icons -> IconsPart(hearth)
             Part.Dock -> DockPart(hearth)
+            Part.Search -> SearchPart(hearth)
             Part.Look -> LookPart(hearth)
             Part.Glass -> GlassPart(hearth.prefs)
             Part.Weather -> WeatherPart(hearth.prefs)
@@ -327,6 +331,45 @@ private fun HearthPart(hearth: HearthApp) {
             }) { Text("Start over") }
         },
         dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+    )
+}
+
+/** What the tray's search looks through. What needs Android's permission asks for it here, and never while searching. */
+@Composable
+private fun SearchPart(hearth: HearthApp) {
+    val prefs = hearth.prefs
+    val context = LocalContext.current
+    // Android's own page for files doesn't tell when it's done.
+    var files by remember { mutableStateOf(hearth.search.canRead) }
+    LifecycleResumeEffect(Unit) {
+        files = hearth.search.canRead
+        onPauseOrDispose { }
+    }
+    val people = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { prefs.searchPeople = it }
+    val oldFiles = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { files = it }
+    Block(0, 3) {
+        BlockTitle(R.drawable.ic_globe, "Suggestions from the web")
+        Choices(WebEngine.entries, prefs.searchWeb, { it.label }, { prefs.searchWeb = it })
+        Text(
+            if (prefs.searchWeb == WebEngine.Off) "What you type stays on your phone until you search for it." else "What you type goes to ${prefs.searchWeb.label}, letter by letter. They open in your browser.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    val reads = prefs.searchFiles && files
+    Setting(1, 3, R.drawable.ic_file, "Files", if (prefs.searchFiles && !files) "Android still has to allow it. Tap to do that." else "By name. Nothing leaves your phone.", reads) {
+        prefs.searchFiles = !reads
+        if (prefs.searchFiles && !files) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) context.open(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", context.packageName, null)))
+            else oldFiles.launch(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+    val sees = prefs.searchPeople && hearth.search.canCall
+    Setting(2, 3, R.drawable.ic_person, "People", "From your contacts, with a button to call them", sees) {
+        if (sees) prefs.searchPeople = false else if (hearth.search.canCall) prefs.searchPeople = true else people.launch(android.Manifest.permission.READ_CONTACTS)
+    }
+    Text(
+        "Apps, their shortcuts and settings are always searched. It also does sums (15% of 80), units (5 mi to km), the time in other places, timers, alarms and the flashlight.",
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
     )
 }
 

@@ -10,6 +10,7 @@ import com.rigatoni534.hearth.apps.IconForm
 import com.rigatoni534.hearth.shapes.ExpressiveConfig
 import com.rigatoni534.hearth.shapes.ShapeMotion
 import com.rigatoni534.hearth.seasons.Holiday
+import com.rigatoni534.hearth.search.WebEngine
 import com.rigatoni534.hearth.seasons.Pick
 import com.rigatoni534.hearth.weather.Season
 import com.rigatoni534.hearth.weather.Sky
@@ -33,6 +34,11 @@ class Prefs(context: Context) {
     var iconForm by saved("icon_form", IconForm.Circle, { it.name }) { name -> IconForm.entries.firstOrNull { it.name == name } }
     var glassIcons by flag("icon_glass", false)
     var glassTint by saved("icon_glass_tint", GlassTint.Color, { it.name }) { name -> GlassTint.entries.firstOrNull { it.name == name } }
+
+    /** What the tray's search looks through, besides apps, shortcuts and settings. */
+    var searchWeb by saved("search_web", WebEngine.Google, { it.name }) { name -> WebEngine.entries.firstOrNull { it.name == name } }
+    var searchPeople by flag("search_people", false)
+    var searchFiles by flag("search_files", false)
 
     var suggestions by flag("dock_suggestions", true)
     var songColors by flag("song_colors", true)

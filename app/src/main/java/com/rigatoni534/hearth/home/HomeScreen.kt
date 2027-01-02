@@ -353,7 +353,7 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
                 .then(if (tray.wanted || panel != null) Modifier.clearAndSetSemantics { } else Modifier),
         ) {
             Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(dockLeft, dockTop).size(dockWidth, DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
-            SearchBar(hearth.search, apps, frost, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(side, searchTop).width(searchWidth))
+            SearchBar(hearth.searchWidget, apps, frost, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(side, searchTop).width(searchWidth))
             if (pages.count > 1) PageDots(pages, Modifier.align(Alignment.TopCenter).offset(y = dockTop - DotsHeight + (DotsHeight - 8.dp) / 2))
             CompositionLocalProvider(LocalUnderIcons provides frost) { HomeItems(dragging, pages, players, frost, seconds, { onPanel(Panel.Forecast()) }) }
             AnimatedVisibility(

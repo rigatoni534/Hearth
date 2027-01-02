@@ -72,7 +72,12 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { HearthTheme { SettingsScreen(::finish) } }
+        setContent { HearthTheme { SettingsScreen(Part.entries.firstOrNull { it.name == intent.getStringExtra(Open) }, ::finish) } }
+    }
+
+    companion object {
+        /** The menu that's open right away. Going back leaves the settings then. */
+        const val Open = "open"
     }
 }
 
@@ -81,6 +86,7 @@ internal enum class Part(val title: String, val about: String, @DrawableRes val 
     Home("Homescreen", "Grid and dock size, names", R.drawable.ic_grid),
     Icons("Icons", "Shape and liquid glass", R.drawable.ic_shapes),
     Dock("Dock and app tray", "Suggestions, sorting, hidden apps", R.drawable.ms_touch_app),
+    Search("Search", "The web, files, people", R.drawable.ms_search),
     Look("Wallpaper and colors", "Shapes, seasons and holidays", R.drawable.ms_palette),
     Glass("Glass", "Frosted, liquid, both or neither", R.drawable.ms_water_drop),
     Weather("Weather", "Place, effects, sounds and degrees", R.drawable.ic_sun),
@@ -90,10 +96,10 @@ internal enum class Part(val title: String, val about: String, @DrawableRes val 
 
 /** A list of menus that each open on their own. On a tablet the list stays next to the one that's open. */
 @Composable
-private fun SettingsScreen(onBack: () -> Unit) {
+private fun SettingsScreen(first: Part?, onBack: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
-    var open by rememberSaveable { mutableStateOf<Part?>(null) }
+    var open by rememberSaveable { mutableStateOf(first) }
     val list = rememberScrollState()
     if (LocalConfiguration.current.screenWidthDp >= 840) {
         val shown = open ?: Part.Home
@@ -105,7 +111,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
         }
         return
     }
-    BackHandler(open != null) { open = null }
+    BackHandler(open != null && open != first) { open = null }
     AnimatedContent(
         open, Modifier.fillMaxSize().background(scheme.surface),
         {
@@ -117,7 +123,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
         label = "part",
     ) { part ->
         if (part == null) Page("Hearth settings", onBack, scroll = list) { PartList(null) { open = it } }
-        else Page(part.title, { open = null }) { PartContent(part) }
+        else Page(part.title, { if (part == first) onBack() else open = null }) { PartContent(part) }
     }
 }
 
