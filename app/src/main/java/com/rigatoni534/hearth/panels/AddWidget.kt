@@ -179,7 +179,7 @@ private fun BetterApp(name: String, from: String?, count: Int, open: Boolean, on
     Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f))) {
         OfferHead(name, listOfNotNull(from?.let { "Part of $it" }, if (count == 1) "1 widget" else "$count widgets").joinToString(" · "), open, onOpen, icon)
         AnimatedVisibility(open, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()), exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) { widgets() }
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) { widgets() }
         }
     }
 }
@@ -189,8 +189,8 @@ private fun BetterApp(name: String, from: String?, count: Int, open: Boolean, on
 private fun BetterRow(adding: Adding, name: String, about: String, add: (Adding) -> Unit, lift: (Adding) -> Unit, picture: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Pickable(adding, add, lift, Modifier.fillMaxWidth().background(scheme.secondaryContainer.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Pickable(adding, add, lift, Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { picture() }
             Column(Modifier.weight(1f)) {
                 Text(name, style = type.titleSmallEmphasized, color = scheme.onSurface)
