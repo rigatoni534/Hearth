@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -46,6 +47,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
@@ -78,6 +80,7 @@ internal fun Modifier.remote(source: MutableInteractionSource, role: Role = Role
     val hold by rememberUpdatedState(onHold)
     val key by rememberUpdatedState(onKey)
     val held = remember { Held() }
+    val sounds = LocalContext.current.menuSounds
     fun letGo() {
         held.press?.let { source.tryEmit(PressInteraction.Release(it)) }
         held.press = null
@@ -88,7 +91,7 @@ internal fun Modifier.remote(source: MutableInteractionSource, role: Role = Role
             val code = native.keyCode
             when {
                 key?.invoke(event) == true -> true
-                code == KEYCODE_MENU && hold != null -> { if (event.type == KeyEventType.KeyUp) hold?.invoke(); true }
+                code == KEYCODE_MENU && hold != null -> { if (event.type == KeyEventType.KeyUp) { sounds.held(); hold?.invoke() }; true }
                 code !in Ok -> false
                 event.type == KeyEventType.KeyDown -> {
                     if (native.repeatCount == 0) {
@@ -98,13 +101,17 @@ internal fun Modifier.remote(source: MutableInteractionSource, role: Role = Role
                     } else if (held.down && !held.done && hold != null && (native.isLongPress || native.eventTime - native.downTime >= HoldFor)) {
                         held.done = true
                         letGo()
+                        sounds.held()
                         hold?.invoke()
                     }
                     true
                 }
                 event.type == KeyEventType.KeyUp -> {
                     // Without a down of its own it belongs to what was here before.
-                    if (held.down && !held.done) click()
+                    if (held.down && !held.done) {
+                        sounds.picked()
+                        click()
+                    }
                     held.down = false
                     letGo()
                     true
@@ -112,6 +119,7 @@ internal fun Modifier.remote(source: MutableInteractionSource, role: Role = Role
                 else -> false
             }
         }
+        .onFocusChanged { if (it.isFocused) sounds.reached() }
         .focusable(interactionSource = source)
         .pointerInput(Unit) { detectTapGestures(onLongPress = { hold?.invoke() }, onTap = { click() }) }
         .semantics {

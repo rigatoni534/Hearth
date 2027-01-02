@@ -32,6 +32,8 @@ android {
             java.srcDir("../app/src/main/java")
             kotlin.srcDir("../app/src/main/java")
             res.srcDir("../app/src/main/res")
+            // The nature photos.
+            assets.srcDir("../app/src/main/assets")
         }
     }
 
@@ -46,6 +48,19 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "3g"
+                it.testLogging.showStandardStreams = true
+                it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                it.systemProperty("screens", layout.buildDirectory.dir("screens").get().asFile.path)
+            }
+        }
     }
 
     buildFeatures {
@@ -73,5 +88,13 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
 
+    // The code a phone scans to send a picture here.
+    implementation(libs.zxing.core)
+
     testImplementation(libs.junit)
+    // Opens the real screens, without a TV.
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

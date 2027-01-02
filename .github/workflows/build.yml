@@ -57,14 +57,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Run the tests
-        run: bash ./gradlew --parallel :app:testDebugUnitTest
+        run: bash ./gradlew --parallel :app:testDebugUnitTest :tv:testDebugUnitTest --continue
 
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: screens
-          path: app/build/screens/*.png
+          path: |
+            app/build/screens/*.png
+            tv/build/screens/*.png
           retention-days: 7
           if-no-files-found: ignore
 

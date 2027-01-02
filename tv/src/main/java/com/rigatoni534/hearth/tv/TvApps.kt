@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.rigatoni534.hearth.R
+import com.rigatoni534.hearth.apps.IconForm
 import com.rigatoni534.hearth.hearth
 
 /** Nothing scrolls by itself because of what's reached. The lists here do that, a whole row at a time. */
@@ -85,7 +87,8 @@ internal fun arrow(event: KeyEvent): Pair<Int, Int>? = when (event.nativeKeyEven
     else -> null
 }
 
-private const val Columns = 5
+/** How many apps are next to each other. */
+private val TvState.columns get() = if (square) 8 else 5
 
 /** Every app, sorted by name, by colour or by hand. */
 @Composable
@@ -132,14 +135,16 @@ private fun AppGrid(
 ) {
     if (apps == null) return Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(72.dp)) }
     var reached by remember { mutableStateOf<String?>(null) }
+    val tv = LocalContext.current.tv
+    val columns = tv.columns
     val names = LocalContext.current.hearth.prefs.appNames
-    val row = apps.indexOfFirst { it.key == reached }.let { if (it < 0) -1 else it / Columns }
-    LaunchedEffect(row) { if (row >= 0) grid.animateScrollToItem((row - 1).coerceAtLeast(0) * Columns) }
+    val row = apps.indexOfFirst { it.key == reached }.let { if (it < 0) -1 else it / columns }
+    LaunchedEffect(row) { if (row >= 0) grid.animateScrollToItem((row - 1).coerceAtLeast(0) * columns) }
     CompositionLocalProvider(LocalBringIntoViewSpec provides StayPut) {
         LazyVerticalGrid(
-            GridCells.Fixed(Columns), modifier.fillMaxWidth().focusRestorer(), grid,
+            GridCells.Fixed(columns), modifier.fillMaxWidth().focusRestorer(), grid,
             contentPadding = PaddingValues(start = SideRoom, end = SideRoom, top = 16.dp, bottom = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (tv.square) 24.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(apps, key = { it.key }) { app ->
                 val i = apps.indexOf(app)
@@ -150,7 +155,7 @@ private fun AppGrid(
                         onKey = { e ->
                             val way = arrow(e)
                             if (moving != app.key || way == null) false else {
-                                if (e.type == KeyEventType.KeyDown) step(i, apps.size, Columns, way.first, way.second).let { if (it != i) onMove(i, it) }
+                                if (e.type == KeyEventType.KeyDown) step(i, apps.size, columns, way.first, way.second).let { if (it != i) onMove(i, it) }
                                 true
                             }
                         },
@@ -162,20 +167,39 @@ private fun AppGrid(
     }
 }
 
-/** An app's banner. One without a banner gets its icon and its name. */
+/** An app's banner, or its icon if the user likes those better. One without a banner gets its icon and its name. */
 @Composable
 internal fun AppCard(app: TvApp, modifier: Modifier, moving: Boolean = false, starred: Boolean? = null, onHold: (() -> Unit)? = null, onKey: ((KeyEvent) -> Boolean)? = null, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val tv = LocalContext.current.tv
+    if (tv.square) {
+        // One that keeps its own edges has the line around it, not on it.
+        val own = app.form == IconForm.True
+        return Reachable(
+            onClick, modifier.aspectRatio(1f), grow = if (moving) 1.24f else 1.14f, color = if (moving) scheme.primaryContainer else Color.Transparent,
+            shape = if (own) RoundedCornerShape(24) else app.form.shape, onHold = onHold, onKey = onKey,
+        ) {
+            app.icon?.let { Image(it, app.name, Modifier.fillMaxSize().padding(if (own) 6.dp else 0.dp)) }
+            AppSigns(moving, starred)
+        }
+    }
     Reachable(onClick, modifier.aspectRatio(16f / 9f), grow = if (moving) 1.16f else 1.09f, color = if (moving) scheme.primaryContainer else scheme.surfaceContainerHighest, onHold = onHold, onKey = onKey) {
         if (app.banner != null) Image(app.banner, app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Row(Modifier.padding(horizontal = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             app.icon?.let { Image(it, null, Modifier.size(36.dp)) }
             Text(app.name, Modifier.weight(1f, fill = false), scheme.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (moving) Sign(R.drawable.ic_move, scheme.primary, scheme.onPrimary, Modifier.align(Alignment.Center))
-        else if (starred == true) Sign(R.drawable.ic_star, scheme.primary, scheme.onPrimary, Modifier.align(Alignment.TopEnd).padding(8.dp))
-        else if (starred == false) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
+        AppSigns(moving, starred)
     }
+}
+
+/** On top of an app: that it's being moved, or whether it's a favorite. */
+@Composable
+private fun BoxScope.AppSigns(moving: Boolean, starred: Boolean?) {
+    val scheme = MaterialTheme.colorScheme
+    if (moving) Sign(R.drawable.ic_move, scheme.primary, scheme.onPrimary, Modifier.align(Alignment.Center))
+    else if (starred == true) Sign(R.drawable.ic_star, scheme.primary, scheme.onPrimary, Modifier.align(Alignment.TopEnd).padding(8.dp))
+    else if (starred == false) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
 }
 
 @Composable
@@ -188,7 +212,9 @@ internal fun Over(onGone: () -> Unit, content: @Composable () -> Unit) {
     val presses = LocalHomePresses.current
     val before = remember { presses }
     LaunchedEffect(presses) { if (presses != before) onGone() }
-    Dialog(onGone, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false), content)
+    val sounds = LocalContext.current.menuSounds
+    // It's a window of its own, so it has to listen for itself.
+    Dialog({ sounds.back(); onGone() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { Box(Modifier.heard(sounds), propagateMinConstraints = true) { content() } }
 }
 
 /** How often Home was pressed: that closes what's open. */
@@ -212,7 +238,8 @@ internal fun AppMenu(app: TvApp, onMove: () -> Unit, onGone: () -> Unit) = Over(
     LaunchedEffect(Unit) { first.reach() }
     Column(Modifier.width(340.dp).background(scheme.surfaceContainer, RoundedCornerShape(36.dp)).padding(20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Box(Modifier.width(150.dp).aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
-            (app.banner ?: app.icon)?.let { Image(it, null, Modifier.fillMaxSize().then(if (app.banner != null) Modifier.clip(RoundedCornerShape(20.dp)).background(scheme.surfaceContainerHighest) else Modifier.padding(8.dp))) }
+            val banner = app.banner.takeIf { !tv.square }
+            (banner ?: app.icon)?.let { Image(it, null, Modifier.fillMaxSize().then(if (banner != null) Modifier.clip(RoundedCornerShape(20.dp)).background(scheme.surfaceContainerHighest) else Modifier.padding(8.dp))) }
         }
         Text(app.name, Modifier.padding(bottom = 6.dp), scheme.onSurface, style = MaterialTheme.typography.titleLargeEmphasized, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val wide = Modifier.fillMaxWidth()

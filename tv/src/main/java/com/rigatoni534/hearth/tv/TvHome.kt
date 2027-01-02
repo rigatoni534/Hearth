@@ -2,10 +2,13 @@
 
 package com.rigatoni534.hearth.tv
 
-import android.text.format.DateFormat
+import android.content.Context
+import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -20,57 +23,72 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import com.rigatoni534.hearth.BuildConfig
 import com.rigatoni534.hearth.R
+import com.rigatoni534.hearth.better.Betters
 import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.home.rememberHomeRole
+import com.rigatoni534.hearth.saver.clock
+import com.rigatoni534.hearth.saver.timePattern
 import com.rigatoni534.hearth.shapes.BouncingShapes
 import com.rigatoni534.hearth.shapes.ExpressiveConfig
 import com.rigatoni534.hearth.shapes.ShapeMotion
-import com.rigatoni534.hearth.together.PastaLink
+import com.rigatoni534.hearth.together.Players
+import com.rigatoni534.hearth.wallpaper.Back
+import com.rigatoni534.hearth.wallpaper.BackView
+import com.rigatoni534.hearth.wallpaper.StandsStill
+import com.rigatoni534.hearth.wallpaper.rememberPicture
 import com.rigatoni534.hearth.weather.Effects
 import com.rigatoni534.hearth.weather.Sky
 import com.rigatoni534.hearth.weather.WeatherSounds
@@ -78,17 +96,12 @@ import com.rigatoni534.hearth.weather.WeatherStore
 import com.rigatoni534.hearth.weather.rememberSeconds
 import com.rigatoni534.hearth.weather.sceneFor
 import com.rigatoni534.hearth.weather.weatherEffects
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlinx.coroutines.delay
 
 internal enum class TvTab { Home, Apps, More }
 
 /** Hearth on a TV: Better Widgets and favorites, all apps, and everything else, for the remote. */
 @Composable
-fun TvHome(pasta: PastaLink, homePresses: Int) {
+fun TvHome(players: Players, homePresses: Int) {
     val context = LocalContext.current
     val tv = context.tv
     val hearth = context.hearth
@@ -97,7 +110,18 @@ fun TvHome(pasta: PastaLink, homePresses: Int) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     // Something can have been installed since.
-    LaunchedEffect(resumed) { if (resumed) tv.refresh() }
+    LaunchedEffect(resumed, tv.form) { if (resumed) tv.refresh() }
+    LaunchedEffect(resumed) {
+        if (!resumed) return@LaunchedEffect
+        hearth.betters.look()
+        if (!tv.metPlayer) {
+            tv.metPlayer = true
+            // PastaPlayer was on the homescreen before Hearth asked about that.
+            if (updatedBefore(context) && hearth.betters.apps.any { it.name == BuildConfig.PASTAPLAYER }) hearth.betters.set(BuildConfig.PASTAPLAYER, Betters.Access.Allowed)
+        }
+    }
+    val sounds = context.menuSounds
+    LaunchedEffect(tv.sounds) { sounds.warm() }
     LaunchedEffect(resumed) { if (resumed) hearth.weather.watch() }
     LifecycleResumeEffect(Unit) {
         rememberWifi(context)
@@ -111,7 +135,10 @@ fun TvHome(pasta: PastaLink, homePresses: Int) {
         runCatching { tabs.getValue(TvTab.Home).requestFocus() }
     }
     LaunchedEffect(homePresses) { goHome() }
-    BackHandler(enabled = role.held || HomeButton.isOn(context) || tab != TvTab.Home) { goHome() }
+    BackHandler(enabled = role.held || HomeButton.isOn(context) || tab != TvTab.Home) {
+        if (tab != TvTab.Home) sounds.back()
+        goHome()
+    }
 
     val seconds = rememberSeconds(resumed)
     val outside = if (tv.everywhere) outside(hearth.weather, prefs.weatherEffect) else null
@@ -123,9 +150,9 @@ fun TvHome(pasta: PastaLink, homePresses: Int) {
         onPauseOrDispose { }
     }
 
-    CompositionLocalProvider(LocalHomePresses provides homePresses) { Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalHomePresses provides homePresses) { Box(Modifier.fillMaxSize().heard(sounds)) {
         if (updates.offers) TvUpdate(updates, updates::later)
-        Backdrop(resumed, outside, seconds::floatValue)
+        Backdrop(resumed, outside, seconds, calm = tab != TvTab.Home)
         Column(Modifier.fillMaxSize()) {
             Header(tab, tabs) { tab = it }
             AnimatedContent(
@@ -138,13 +165,25 @@ fun TvHome(pasta: PastaLink, homePresses: Int) {
                 label = "tab",
             ) { at ->
                 when (at) {
-                    TvTab.Home -> HomeTab(pasta, seconds) { tab = it; runCatching { tabs.getValue(it).requestFocus() } }
+                    TvTab.Home -> HomeTab(players, seconds)
                     TvTab.Apps -> AppsTab()
                     TvTab.More -> MoreTab(role)
                 }
             }
         }
+        hearth.betters.question?.let { AllowWidget(it) }
     } }
+}
+
+/** Whether it's an update of a Hearth that was here already. */
+private fun updatedBefore(context: Context) = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).run { firstInstallTime < lastUpdateTime } }.getOrDefault(false)
+
+/** What asks Android whether it's dark hears yes, whatever the TV is set to. */
+@Composable
+internal fun Dark(content: @Composable () -> Unit) {
+    val now = LocalConfiguration.current
+    val dark = remember(now) { Configuration(now).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or Configuration.UI_MODE_NIGHT_YES } }
+    CompositionLocalProvider(LocalConfiguration provides dark, content = content)
 }
 
 // Quick, so going through the tabs never waits for them.
@@ -152,15 +191,39 @@ private val MaterialThemeMotion = Pair(
     androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.8f, 600f), androidx.compose.animation.core.spring<Float>(1f, 1_600f),
 )
 
+/** The wallpaper, with the weather in front of it. [calm]: there's a lot to read on top, so a picture steps back. */
+@Composable
+internal fun Backdrop(running: Boolean, outside: Effects?, seconds: FloatState, calm: Boolean) {
+    val prefs = LocalContext.current.hearth.prefs
+    val back = prefs.back
+    if (back == Back.Moving) return MovingShapes(running, outside, seconds)
+    val busy = back.pictured || back is Back.Landscape
+    val dim by animateFloatAsState(if (!busy) 0f else if (calm) 0.55f else 0.12f, tween(300), label = "dim")
+    BackView(
+        back, rememberPicture(back),
+        Modifier.fillMaxSize().drawWithContent {
+            drawContent()
+            if (busy) drawRect(Shade)
+            if (dim > 0f) drawRect(Color.Black, alpha = dim)
+            // A landscape has its own weather.
+            if (outside != null && back !is Back.Landscape) weatherEffects(outside, seconds.floatValue, density)
+        },
+        seconds = if (back is Back.Landscape) seconds else StandsStill,
+    ) { }
+}
+
+/** The names and the time stay easy to read. */
+private val Shade = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.2f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.5f))
+
 /** The shapes, and the weather in front of them. */
 @Composable
-internal fun Backdrop(running: Boolean, outside: Effects?, seconds: () -> Float) {
+internal fun MovingShapes(running: Boolean, outside: Effects?, seconds: FloatState) {
     val tv = LocalContext.current.tv
     val prefs = LocalContext.current.hearth.prefs
     val surface = MaterialTheme.colorScheme.surface
     val weather = if (outside == null) Modifier else Modifier.drawWithContent {
         drawContent()
-        weatherEffects(outside, seconds(), density)
+        weatherEffects(outside, seconds.floatValue, density)
     }
     if (tv.shapes == 0) Box(Modifier.fillMaxSize().then(weather).background(surface))
     else BouncingShapes(
@@ -181,31 +244,10 @@ internal fun outside(store: WeatherStore, effect: Sky?): Effects? {
     }
 }
 
-/** The time, and again whenever the minute changes. */
-@Composable
-internal fun clock(pattern: String): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(60_000 - now % 60_000 + 20)
-        }
-    }
-    return remember(now, pattern) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault())) }
-}
-
-@Composable
-internal fun timePattern() = if (DateFormat.is24HourFormat(LocalContext.current)) "HH:mm" else "h:mm"
-
 @Composable
 private fun Header(tab: TvTab, tabs: Map<TvTab, FocusRequester>, onTab: (TvTab) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
     Box(Modifier.fillMaxWidth().padding(start = SideRoom, end = SideRoom, top = TopRoom).height(52.dp)) {
-        Row(Modifier.align(Alignment.CenterStart), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.bugdroid), null, Modifier.height(30.dp), contentScale = ContentScale.FillHeight)
-            Text("android", color = scheme.onSurface, style = type.headlineMediumEmphasized)
-        }
+        BrandMark(Modifier.align(Alignment.CenterStart).widthIn(max = 250.dp))
         Row(
             Modifier.align(Alignment.Center)
                 // From below it always gets back to the tab that's open.
@@ -223,23 +265,44 @@ private fun Header(tab: TvTab, tabs: Map<TvTab, FocusRequester>, onTab: (TvTab) 
                 on = one == tab, role = Role.Tab, height = 48.dp,
             ) { onTab(one) }
         }
-        Text(clock(timePattern()), Modifier.align(Alignment.CenterEnd), scheme.onSurface, style = type.headlineMediumEmphasized.copy(fontFeatureSettings = "tnum"))
+        Text(clock(timePattern()), Modifier.align(Alignment.CenterEnd), MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontFeatureSettings = "tnum"))
     }
 }
 
-/** The Better Widgets, as big as there's room for, and the favorites. */
+/** What's at the top left: Android's name, Hearth's, or what the user made of it. */
 @Composable
-private fun HomeTab(pasta: PastaLink, seconds: androidx.compose.runtime.FloatState, onTab: (TvTab) -> Unit) {
+internal fun BrandMark(modifier: Modifier) {
+    val tv = LocalContext.current.tv
+    val scheme = MaterialTheme.colorScheme
+    val picture = if (tv.brand == Brand.Own) rememberBrandPicture(tv.brandPicture) else null
+    val name = when (tv.brand) {
+        Brand.Android -> "android"
+        Brand.Hearth -> "Hearth"
+        Brand.Own -> tv.brandName
+    }
+    Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        when (tv.brand) {
+            Brand.Android -> Image(painterResource(R.drawable.bugdroid), null, Modifier.height(30.dp), contentScale = ContentScale.FillHeight)
+            Brand.Hearth -> Box(Modifier.size(42.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(scheme.primary), contentAlignment = Alignment.Center) {
+                // The house is only the middle of that picture.
+                Icon(painterResource(R.drawable.ic_launcher_monochrome), null, Modifier.requiredSize(70.dp), scheme.onPrimary)
+            }
+            Brand.Own -> if (picture != null) Image(picture, null, Modifier.height(38.dp).widthIn(max = if (name.isEmpty()) 250.dp else 120.dp), contentScale = ContentScale.Fit)
+        }
+        if (name.isNotEmpty()) Text(name, color = scheme.onSurface, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The widgets, as big as there's room for, and the favorites. */
+@Composable
+private fun HomeTab(players: Players, seconds: FloatState) {
     var page by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
-        Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = SideRoom), Arrangement.spacedBy(16.dp)) {
-            PastaCard(pasta, Modifier.weight(1.45f).fillMaxHeight())
-            WeatherCard(seconds, Modifier.weight(1f).fillMaxHeight()) { page = if (it) "forecast" else "place" }
-        }
+        Widgets(players, seconds, Modifier.weight(1f).fillMaxWidth().padding(horizontal = SideRoom)) { page = if (it) "forecast" else "place" }
         Favorites { page = "favorites" }
     }
     when (page) {
-        "forecast" -> TvForecast(seconds, onPlace = { page = "place" }) { page = null }
+        "forecast" -> TvWeather(seconds) { page = null }
         "place" -> TvPlaces { page = null }
         "favorites" -> FavoritesPicker { page = null }
     }
@@ -261,6 +324,8 @@ private fun Favorites(onEdit: () -> Unit) {
     LaunchedEffect(at) { if (at >= 0) row.animateScrollToItem((at - 1).coerceAtLeast(0)) }
     Row(Modifier.padding(start = SideRoom + 4.dp, top = 14.dp, bottom = 2.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Text("Favorites", color = scheme.onSurface, style = MaterialTheme.typography.titleMediumEmphasized)
+        // Icons don't say what they are the way banners do.
+        if (tv.square && moving == null) Text(apps.getOrNull(reached)?.name.orEmpty(), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
         if (moving != null) Text("Move it with the arrows, then press OK", color = scheme.primary, style = MaterialTheme.typography.bodyMedium)
     }
     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides StayPut) {
@@ -271,7 +336,7 @@ private fun Favorites(onEdit: () -> Unit) {
             items(apps, key = { it.key }) { app ->
                 val i = apps.indexOf(app)
                 AppCard(
-                    app, Modifier.width(150.dp).animateItem().onFocusChanged { if (it.isFocused) reached = i }, moving = moving == app.key,
+                    app, Modifier.width(if (tv.square) 84.dp else 150.dp).animateItem().onFocusChanged { if (it.isFocused) reached = i }, moving = moving == app.key,
                     onHold = { menu = app },
                     onKey = { e ->
                         val way = arrow(e)
@@ -284,7 +349,7 @@ private fun Favorites(onEdit: () -> Unit) {
             }
             // Not before the apps are there: the row would stay at this one, at its end.
             if (tv.apps != null) item(key = "+") {
-                Reachable(onEdit, Modifier.width(if (apps.isEmpty()) 320.dp else 104.dp).height(84.dp).onFocusChanged { if (it.isFocused) reached = apps.size }, color = scheme.surfaceContainerHighest) {
+                Reachable(onEdit, Modifier.width(if (apps.isEmpty()) 320.dp else if (tv.square) 84.dp else 104.dp).height(84.dp).onFocusChanged { if (it.isFocused) reached = apps.size }, color = scheme.surfaceContainerHighest) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(if (apps.isEmpty()) R.drawable.ic_star else R.drawable.ic_add), "Pick favorites", Modifier.size(30.dp), scheme.primary)
                         if (apps.isEmpty()) Text("Pick your favorite apps", color = scheme.onSurface, style = MaterialTheme.typography.titleMediumEmphasized)
@@ -298,6 +363,6 @@ private fun Favorites(onEdit: () -> Unit) {
     }
 }
 
-internal fun android.content.Context.open(app: TvApp) {
+internal fun Context.open(app: TvApp) {
     runCatching { startActivity(app.open) }.onFailure { Toast.makeText(this, "${app.name} can't be opened right now", Toast.LENGTH_SHORT).show() }
 }

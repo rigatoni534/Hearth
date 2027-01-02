@@ -22,6 +22,9 @@
     <!-- To become the TV's screensaver: Google TV has no page to pick one. Only a computer can give this to an app. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
+    <!-- For the page that a phone at home can send a picture to, while that's open on the TV. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!-- To update itself, once the user allows that in Android's settings. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />

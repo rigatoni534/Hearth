@@ -37,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
@@ -59,11 +60,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -74,13 +73,21 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.rigatoni534.hearth.R
 import com.rigatoni534.hearth.hearth
+import com.rigatoni534.hearth.saver.NatureBackdrop
+import com.rigatoni534.hearth.saver.SaverBack
+import com.rigatoni534.hearth.saver.SaverPiece
+import com.rigatoni534.hearth.saver.Sized
+import com.rigatoni534.hearth.saver.clock
+import com.rigatoni534.hearth.saver.timePattern
 import com.rigatoni534.hearth.theme.HearthTheme
-import com.rigatoni534.hearth.together.PastaLink
+import com.rigatoni534.hearth.together.PlayerLink
+import com.rigatoni534.hearth.together.Players
 import com.rigatoni534.hearth.ui.MarqueeText
 import com.rigatoni534.hearth.weather.WeatherIcon
 import com.rigatoni534.hearth.weather.degrees
 import com.rigatoni534.hearth.weather.overview
 import com.rigatoni534.hearth.weather.rememberSeconds
+import com.rigatoni534.hearth.weather.weatherEffects
 import kotlinx.coroutines.delay
 
 /** The TV's screensaver. */
@@ -150,18 +157,23 @@ class ScreensaverService : DreamService(), LifecycleOwner, SavedStateRegistryOwn
 internal fun Screensaver() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val pasta = remember { PastaLink(context.applicationContext, scope) }
+    val players = remember { Players(context.applicationContext, scope) }
     val song = context.tv.saverSize(SaverPiece.Song) > 0f
-    DisposableEffect(song) {
-        if (song) pasta.start()
-        onDispose { pasta.stop() }
+    val betters = context.hearth.betters
+    // Hearth can have been started just for this.
+    LaunchedEffect(Unit) { if (!betters.looked) betters.look() }
+    val allowed = if (song) betters.players else emptyList()
+    LaunchedEffect(allowed) { players.allow(allowed) }
+    DisposableEffect(Unit) {
+        players.start()
+        onDispose { players.stop() }
     }
-    val playing = song && pasta.playing && pasta.song != null
-    HearthTheme(songSeed = pasta.seed?.takeIf { playing && context.hearth.prefs.songColors }?.let(::Color), dark = true) { Screensaver(pasta, playing) }
+    val player = players.now?.takeIf { it.playing && it.song != null }
+    HearthTheme(songSeed = player?.seed?.takeIf { context.hearth.prefs.songColors }?.let(::Color), dark = true) { Screensaver(player) }
 }
 
 @Composable
-private fun Screensaver(pasta: PastaLink, playing: Boolean) {
+private fun Screensaver(player: PlayerLink?) {
     val context = LocalContext.current
     val tv = context.tv
     val hearth = context.hearth
@@ -178,17 +190,21 @@ private fun Screensaver(pasta: PastaLink, playing: Boolean) {
     val y by animateFloatAsState(Spots[turn % Spots.size].second, tween(4_000), label = "y")
     Box(Modifier.fillMaxSize()) {
         val outside = if (tv.saverEffects) outside(store, prefs.weatherEffect) else null
-        if (tv.saverBack == SaverBack.Shapes) Backdrop(true, outside, seconds::floatValue) else NatureBackdrop(tv.saverBack, outside, seconds::floatValue)
+        when (tv.saverBack) {
+            SaverBack.Shapes -> MovingShapes(true, outside, seconds)
+            SaverBack.Black -> Box(Modifier.fillMaxSize().background(Color.Black).drawBehind { if (outside != null) weatherEffects(outside, seconds.floatValue, density) })
+            else -> NatureBackdrop(tv.saverBack, outside, Shades, seconds::floatValue)
+        }
         Corners(
             Modifier.fillMaxSize().padding(horizontal = 64.dp, vertical = 48.dp).graphicsLayer {
                 translationX = x * this.density
                 translationY = y * this.density
             },
-            top = { AnimatedVisibility(playing, enter = fadeIn(tween(800)), exit = fadeOut(tween(800))) { Sized(SaverPiece.Song) { Playing(pasta) } } },
+            top = { AnimatedVisibility(player != null, enter = fadeIn(tween(800)), exit = fadeOut(tween(800))) { Sized(tv.saverSize(SaverPiece.Song)) { Playing(player) } } },
             start = {
                 Column {
                     val weather = store.weather
-                    if (weather != null) Sized(SaverPiece.Weather) {
+                    if (weather != null) Sized(tv.saverSize(SaverPiece.Weather)) {
                         val now = remember(weather, store.time) { weather.at(store.time) }
                         val clock24 = android.text.format.DateFormat.is24HourFormat(context)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -197,7 +213,7 @@ private fun Screensaver(pasta: PastaLink, playing: Boolean) {
                             Text(remember(weather, store.time, clock24) { weather.overview(store.time, clock24) }, color = scheme.onSurfaceVariant, style = type.headlineSmallEmphasized, maxLines = 1)
                         }
                     }
-                    Sized(SaverPiece.Time) {
+                    Sized(tv.saverSize(SaverPiece.Time)) {
                         Column {
                             val big = type.displayLargeEmphasized
                             Text(clock(timePattern()), color = scheme.onSurface, style = big.copy(fontSize = big.fontSize * 2.4f, lineHeight = big.fontSize * 1.9f, fontFeatureSettings = "tnum"), maxLines = 1)
@@ -209,21 +225,13 @@ private fun Screensaver(pasta: PastaLink, playing: Boolean) {
             end = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
                     val wifi by produceState("") { while (true) { value = rememberWifi(context); delay(30_000) } }
-                    if (wifi.isNotEmpty()) Sized(SaverPiece.Wifi) { Tag(R.drawable.ic_wifi, wifi) }
+                    if (wifi.isNotEmpty()) Sized(tv.saverSize(SaverPiece.Wifi)) { Tag(R.drawable.ic_wifi, wifi) }
                     val name = remember { castName(context) }
-                    if (name.isNotEmpty()) Sized(SaverPiece.Cast) { Tag(R.drawable.ic_cast, name) }
+                    if (name.isNotEmpty()) Sized(tv.saverSize(SaverPiece.Cast)) { Tag(R.drawable.ic_cast, name) }
                 }
             },
         )
     }
-}
-
-/** [content] as big as the user wants [piece], or nothing when it's off. */
-@Composable
-private fun Sized(piece: SaverPiece, content: @Composable () -> Unit) {
-    val size = LocalContext.current.tv.saverSize(piece)
-    val density = LocalDensity.current
-    if (size > 0f) CompositionLocalProvider(LocalDensity provides Density(density.density * size, density.fontScale), content)
 }
 
 /** [top] and [start] on the left, [end] at the bottom right. When they'd run into each other they all get smaller, until they don't. */
@@ -248,20 +256,26 @@ private fun Corners(modifier: Modifier, top: @Composable () -> Unit, start: @Com
     }
 }
 
+/** So white text can be read on snow and fog too, most of all where it is. */
+private val Shades = listOf(
+    Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.38f to Color.Black.copy(alpha = 0.12f), 0.5f to Color.Black.copy(alpha = 0.16f), 1f to Color.Black.copy(alpha = 0.68f)),
+    Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.55f to Color.Transparent),
+)
+
 private val Spots = listOf(0f to 0f, 14f to -10f, -8f to -18f, 10f to 8f, -14f to 4f, 4f to -24f)
 
 /** The song that's on, big enough to read from the couch. */
 @Composable
-private fun Playing(pasta: PastaLink) {
+private fun Playing(player: PlayerLink?) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     // The last one stays while it fades away.
-    var song by remember { mutableStateOf(pasta.song) }
-    var cover by remember { mutableStateOf(pasta.cover) }
-    LaunchedEffect(pasta.song, pasta.cover) {
-        if (pasta.song != null) {
-            song = pasta.song
-            cover = pasta.cover
+    var song by remember { mutableStateOf(player?.song) }
+    var cover by remember { mutableStateOf(player?.cover) }
+    LaunchedEffect(player?.song, player?.cover) {
+        if (player?.song != null) {
+            song = player.song
+            cover = player.cover
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
