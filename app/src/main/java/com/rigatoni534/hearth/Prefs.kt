@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import com.rigatoni534.hearth.apps.GlassTint
+import com.rigatoni534.hearth.apps.IconForm
 import com.rigatoni534.hearth.shapes.ExpressiveConfig
 import com.rigatoni534.hearth.shapes.ShapeMotion
 import com.rigatoni534.hearth.seasons.Holiday
@@ -22,6 +24,18 @@ class Prefs(context: Context) {
 
     var wallpaper by saved("wallpaper", ShapeMotion.Float, { it.id }) { id -> ShapeMotion.entries.firstOrNull { it.id == id } }
     var appNames by flag("app_names", true)
+
+    /** How big apps' names are, in sp: on the homescreen and in the tray. */
+    var homeText by saved("home_text", TextUsual, { it.toString() }) { it.toIntOrNull()?.coerceIn(TextSizes) }
+    var trayText by saved("tray_text", TextUsual, { it.toString() }) { it.toIntOrNull()?.coerceIn(TextSizes) }
+
+    /** What every icon has that the user didn't customize on its own (see Looks). */
+    var iconForm by saved("icon_form", IconForm.Circle, { it.name }) { name -> IconForm.entries.firstOrNull { it.name == name } }
+    var glassIcons by flag("icon_glass", false)
+    var glassTint by saved("icon_glass_tint", GlassTint.Color, { it.name }) { name -> GlassTint.entries.firstOrNull { it.name == name } }
+
+    /** Better Together with PastaPlayer: its widget and its colors. */
+    var pastaPlayer by flag("pastaplayer", true)
     var suggestions by flag("dock_suggestions", true)
     var songColors by flag("song_colors", true)
 
@@ -101,5 +115,10 @@ class Prefs(context: Context) {
             now = value
             store.edit { putString(key, write(value)) }
         }
+    }
+
+    companion object {
+        const val TextUsual = 12
+        val TextSizes = 8..20
     }
 }

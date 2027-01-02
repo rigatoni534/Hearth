@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -53,13 +54,19 @@ import com.rigatoni534.hearth.HearthApp
 import com.rigatoni534.hearth.MainActivity
 import com.rigatoni534.hearth.Prefs
 import com.rigatoni534.hearth.R
+import com.rigatoni534.hearth.apps.GlassTint
+import com.rigatoni534.hearth.apps.IconForm
 import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.home.GridSize
 import com.rigatoni534.hearth.home.HomeItem
 import com.rigatoni534.hearth.home.HomeLayout
+import com.rigatoni534.hearth.home.IconAndName
+import com.rigatoni534.hearth.home.IconImage
 import com.rigatoni534.hearth.home.TraySort
 import com.rigatoni534.hearth.home.openHomeSettings
+import com.rigatoni534.hearth.panels.FormPicker
 import com.rigatoni534.hearth.panels.Tuning
+import com.rigatoni534.hearth.panels.aboutForm
 import com.rigatoni534.hearth.panels.groupShape
 import com.rigatoni534.hearth.seasons.Costume
 import com.rigatoni534.hearth.seasons.Holiday
@@ -69,6 +76,7 @@ import com.rigatoni534.hearth.seasons.costumes
 import com.rigatoni534.hearth.seasons.or
 import com.rigatoni534.hearth.shapes.BouncingShapes
 import com.rigatoni534.hearth.ui.Choices
+import com.rigatoni534.hearth.ui.LocalUnderIcons
 import com.rigatoni534.hearth.ui.SmallIcon
 import com.rigatoni534.hearth.ui.frosted
 import com.rigatoni534.hearth.ui.isTablet
@@ -91,6 +99,7 @@ internal fun PartContent(part: Part) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         when (part) {
             Part.Home -> HomePart(hearth)
+            Part.Icons -> IconsPart(hearth)
             Part.Dock -> DockPart(hearth)
             Part.Look -> LookPart(hearth)
             Part.Glass -> GlassPart(hearth.prefs)
@@ -103,10 +112,47 @@ internal fun PartContent(part: Part) {
 @Composable
 private fun HomePart(hearth: HearthApp) {
     val prefs = hearth.prefs
-    GridSettings(hearth.layout, groupShape(0, 2))
-    Setting(1, 2, R.drawable.ms_text_fields, "App names", "Under the icons on the homescreen", prefs.appNames) { prefs.appNames = !prefs.appNames }
+    val rows = if (prefs.appNames) 3 else 2
+    GridSettings(hearth.layout, groupShape(0, rows))
+    Setting(1, rows, R.drawable.ms_text_fields, "App names", "Under the icons on the homescreen", prefs.appNames) { prefs.appNames = !prefs.appNames }
+    if (prefs.appNames) Block(2, rows) { Stepper("Name size", prefs.homeText, Prefs.TextSizes) { prefs.homeText = it } }
     Text(
         "Swipe sideways for more pages. Hold something at the side of the screen to move it to the next page, or to a new one.",
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+/** How every icon looks, over the wallpaper. */
+@Composable
+private fun IconsPart(hearth: HearthApp) {
+    val prefs = hearth.prefs
+    val rows = if (prefs.glassIcons) 4 else 3
+    val under = rememberFrost()
+    Box(Modifier.fillMaxWidth().height(148.dp).clip(groupShape(0, rows)), contentAlignment = Alignment.Center) {
+        BouncingShapes(
+            Modifier.fillMaxSize().then(if (under != null) Modifier.layerBackdrop(under) else Modifier).background(MaterialTheme.colorScheme.surfaceContainerLowest),
+            motion = prefs.wallpaper, config = prefs.tuning(prefs.wallpaper), sizeScale = 0.5f,
+        )
+        val home = hearth.layout.items.map { it.key }.toSet()
+        val some = remember(hearth.apps.apps) { hearth.apps.apps.sortedBy { it.key !in home }.take(4) }
+        CompositionLocalProvider(LocalUnderIcons provides under) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clearAndSetSemantics { }) {
+                for (app in some) IconAndName(app.label.takeIf { prefs.appNames }, Modifier.weight(1f), prefs.homeText) { IconImage(app) }
+            }
+        }
+    }
+    FormPicker(prefs.iconForm, IconForm.entries, aboutForm(prefs.iconForm), 1, rows) { prefs.iconForm = it ?: IconForm.Circle }
+    Setting(
+        2, rows, R.drawable.ms_water_drop, "Liquid glass icons",
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Hearth makes them out of your apps' own. They bend what's behind them." else "Hearth makes them out of your apps' own. Bending needs Android 13.",
+        prefs.glassIcons,
+    ) { prefs.glassIcons = !prefs.glassIcons }
+    if (prefs.glassIcons) Block(3, rows) {
+        BlockTitle(R.drawable.ms_palette, "Glass")
+        Choices(GlassTint.entries, prefs.glassTint, { it.label }, { prefs.glassTint = it })
+    }
+    Text(
+        "To change only one app, hold it and pick Customize. That's also where you can rename it, or give it a picture of your own.",
         Modifier.padding(horizontal = 16.dp, vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
     )
 }
@@ -121,16 +167,28 @@ private fun DockPart(hearth: HearthApp) {
         usage = hearth.usage.allowed
         onPauseOrDispose { }
     }
-    Setting(0, 3, R.drawable.ms_auto_awesome, "Fill the dock", "Empty places get apps you open often", prefs.suggestions) { prefs.suggestions = !prefs.suggestions }
-    Setting(1, 3, R.drawable.ms_touch_app, "Better suggestions", if (usage) "On. Hearth counts apps you open anywhere." else "Let Hearth see how often you open apps outside of it. That stays on your ${if (isTablet()) "tablet" else "phone"}.") {
+    Setting(0, 4, R.drawable.ms_auto_awesome, "Fill the dock", "Empty places get apps you open often", prefs.suggestions) { prefs.suggestions = !prefs.suggestions }
+    Setting(1, 4, R.drawable.ms_touch_app, "Better suggestions", if (usage) "On. Hearth counts apps you open anywhere." else "Let Hearth see how often you open apps outside of it. That stays on your ${if (isTablet()) "tablet" else "phone"}.") {
         context.open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
     }
-    Column(Modifier.fillMaxWidth().clip(groupShape(2, 3)).background(scheme.surfaceContainerHigh).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            SmallIcon(R.drawable.ms_filter_list)
-            Text("Sort the tray by", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-        }
+    Block(2, 4) {
+        BlockTitle(R.drawable.ms_filter_list, "Sort the tray by")
         Choices(TraySort.entries, hearth.layout.sort, { it.label }, hearth.layout::sortBy)
+    }
+    Block(3, 4) { Stepper("Name size in the tray", prefs.trayText, Prefs.TextSizes) { prefs.trayText = it } }
+    val hidden = hearth.apps.apps.filter { hearth.looks.of(it.key).hidden }
+    if (hidden.isNotEmpty()) {
+        Text("Hidden from the tray", Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp), scheme.primary, style = MaterialTheme.typography.titleSmallEmphasized)
+        hidden.forEachIndexed { i, app ->
+            Row(
+                Modifier.fillMaxWidth().clip(groupShape(i, hidden.size)).background(scheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 10.dp),
+                Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            ) {
+                IconImage(app, size = 40.dp)
+                Text(app.label, Modifier.weight(1f), scheme.onSurface, style = MaterialTheme.typography.titleMedium)
+                TextButton({ hearth.looks.set(app.key, hearth.looks.of(app.key).copy(hidden = false)) }) { Text("Show") }
+            }
+        }
     }
 }
 
@@ -138,11 +196,12 @@ private fun DockPart(hearth: HearthApp) {
 private fun LookPart(hearth: HearthApp) {
     val context = LocalContext.current
     val prefs = hearth.prefs
-    Setting(0, 5, R.drawable.ms_wallpaper, "Wallpaper", prefs.wallpaper.name) {
+    val rows = if (prefs.pastaPlayer) 5 else 4
+    Setting(0, rows, R.drawable.ms_wallpaper, "Wallpaper", prefs.wallpaper.name) {
         context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.Show, MainActivity.ShowWallpapers))
     }
-    Setting(1, 5, R.drawable.ic_vibration, "Bounce haptics", "A tap when shapes bump, stronger the more they squish", prefs.bounceHaptics) { prefs.bounceHaptics = !prefs.bounceHaptics }
-    Setting(2, 5, R.drawable.ms_palette, "Colors from the song", "While PastaPlayer plays, everything takes on the cover's colors", prefs.songColors) { prefs.songColors = !prefs.songColors }
+    Setting(1, rows, R.drawable.ic_vibration, "Bounce haptics", "A tap when shapes bump, stronger the more they squish", prefs.bounceHaptics) { prefs.bounceHaptics = !prefs.bounceHaptics }
+    if (prefs.pastaPlayer) Setting(2, rows, R.drawable.ms_palette, "Colors from the song", "While PastaPlayer plays, everything takes on the cover's colors", prefs.songColors) { prefs.songColors = !prefs.songColors }
     val today = remember { LocalDate.now() }
     val season = Season.at(today, hearth.weather.weather?.place?.latitude ?: 45.0)
     val country = LocalConfiguration.current.locales[0].country
@@ -154,7 +213,7 @@ private fun LookPart(hearth: HearthApp) {
             Pick.Off -> "Always the same, all year"
             is Pick.Always -> "Always ${it.it.name.lowercase()}, in the weather picture too"
         },
-        listOf(Pick.Auto, Pick.Off) + Season.entries.map { Pick.Always(it) }, prefs.season, { it.name { it.name } }, groupShape(3, 5), { prefs.season = it },
+        listOf(Pick.Auto, Pick.Off) + Season.entries.map { Pick.Always(it) }, prefs.season, { it.name { it.name } }, groupShape(rows - 2, rows), { prefs.season = it },
     ) { one, ink -> CostumeIcon(one.or { null }?.let { costumes(it, null) }, null, one, ink) }
     Picker(
         "Holidays", R.drawable.ic_party,
@@ -163,7 +222,7 @@ private fun LookPart(hearth: HearthApp) {
             Pick.Off -> "No decorations"
             is Pick.Always -> "Always ${it.it.label}"
         },
-        listOf(Pick.Auto, Pick.Off) + Holiday.entries.map { Pick.Always(it) }, prefs.holiday, { it.name { it.label } }, groupShape(4, 5), { prefs.holiday = it },
+        listOf(Pick.Auto, Pick.Off) + Holiday.entries.map { Pick.Always(it) }, prefs.holiday, { it.name { it.label } }, groupShape(rows - 1, rows), { prefs.holiday = it },
     ) { one, ink -> CostumeIcon(one.or { null }?.let { costumes(null, it) }, one.or { null }, one, ink) }
 }
 
@@ -241,11 +300,16 @@ private fun HearthPart(hearth: HearthApp) {
         onPauseOrDispose { }
     }
     if (updates.release != null) UpdateCard(updates, null, Modifier.padding(bottom = 12.dp), notes = true)
-    Setting(0, 5, R.drawable.ms_home, "Homescreen app", "Choose which one your ${if (isTablet()) "tablet" else "phone"} uses") { openHomeSettings(context) }
-    Setting(1, 5, R.drawable.ic_update, "Look for updates", updates.about()) { updates.look() }
-    Setting(2, 5, R.drawable.ms_auto_awesome, "Look by itself", "Every few hours, on GitHub. You decide when to install.", hearth.prefs.updatesAlone) { hearth.prefs.updatesAlone = !hearth.prefs.updatesAlone }
-    Setting(3, 5, R.drawable.ms_restart_alt, "Start over", "Clear the homescreen, the dock and the tray's order") { asking = true }
-    Setting(4, 5, R.drawable.ms_info, "Hearth ${BuildConfig.VERSION_NAME}", "App info") {
+    Setting(0, 6, R.drawable.ms_home, "Homescreen app", "Choose which one your ${if (isTablet()) "tablet" else "phone"} uses") { openHomeSettings(context) }
+    Setting(1, 6, R.drawable.ic_update, "Look for updates", updates.about()) { updates.look() }
+    Setting(2, 6, R.drawable.ms_auto_awesome, "Look by itself", "Every few hours, on GitHub. You decide when to install.", hearth.prefs.updatesAlone) { hearth.prefs.updatesAlone = !hearth.prefs.updatesAlone }
+    val prefs = hearth.prefs
+    Setting(3, 6, R.drawable.ms_music_note_fill, "PastaPlayer", if (prefs.pastaPlayer) "Its widget, and colors from the song" else "Off. Turn it on to add its widget.", prefs.pastaPlayer) {
+        prefs.pastaPlayer = !prefs.pastaPlayer
+        if (!prefs.pastaPlayer) hearth.layout.items.filter { it.kind == HomeItem.Kind.Better && it.key == HomeLayout.BetterPasta }.forEach(hearth.widgets::remove)
+    }
+    Setting(4, 6, R.drawable.ms_restart_alt, "Start over", "Clear the homescreen, the dock and the tray's order") { asking = true }
+    Setting(5, 6, R.drawable.ms_info, "Hearth ${BuildConfig.VERSION_NAME}", "App info") {
         context.open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
     }
     if (asking) AlertDialog(
@@ -255,7 +319,7 @@ private fun HearthPart(hearth: HearthApp) {
         confirmButton = {
             TextButton({
                 hearth.layout.items.forEach(hearth.widgets::remove)
-                hearth.layout.startOver(hearth.apps)
+                hearth.layout.startOver(hearth.apps, hearth.prefs.pastaPlayer)
                 asking = false
             }) { Text("Start over") }
         },

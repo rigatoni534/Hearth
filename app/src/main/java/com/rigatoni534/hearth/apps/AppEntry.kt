@@ -20,8 +20,23 @@ import android.graphics.Color as Argb
 abstract class IconEntry(
     /** What it's called in the saved layout. */
     val key: String,
-    val label: String,
+    /** What it calls itself. */
+    val ownLabel: String,
 ) {
+    /** What it's called here: the user can change that. */
+    var label by mutableStateOf(ownLabel)
+
+    /** How it was drawn, to know when that has to happen again. */
+    var drawnAs: IconRecipe? = null
+        private set
+
+    /** The shape it has, or gets. */
+    var form by mutableStateOf(IconForm.Circle)
+
+    /** What lies on the glass, when it's a liquid glass icon. [icon] is still there, for its colours and for lists. */
+    var glass by mutableStateOf<GlassParts?>(null)
+        private set
+
     /** Null until it's been drawn. */
     var icon by mutableStateOf<ImageBitmap?>(null)
         private set
@@ -34,7 +49,9 @@ abstract class IconEntry(
     var rainbow by mutableFloatStateOf(Float.MAX_VALUE)
         private set
 
-    fun show(bitmap: Bitmap, look: IconLook) {
+    fun show(bitmap: Bitmap, look: IconLook, glass: GlassParts? = null, recipe: IconRecipe? = null) {
+        drawnAs = recipe
+        this.glass = glass
         rainbow = look.rainbow
         color = look.color
         icon = bitmap.asImageBitmap()
@@ -54,6 +71,9 @@ class AppEntry(
         fun keyOf(component: ComponentName, userSerial: Long) = "${component.flattenToString()}#$userSerial"
     }
 }
+
+/** Everything that decides how an icon is drawn. */
+data class IconRecipe(val form: IconForm, val kind: IconKind, val picture: String?, val tint: GlassTint)
 
 class IconLook(val color: Color?, val rainbow: Float)
 

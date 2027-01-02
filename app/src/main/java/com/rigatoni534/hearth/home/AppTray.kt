@@ -74,6 +74,7 @@ import com.rigatoni534.hearth.R
 import com.rigatoni534.hearth.apps.AppEntry
 import com.rigatoni534.hearth.apps.AppStore
 import com.rigatoni534.hearth.apps.Profile
+import com.rigatoni534.hearth.apps.Looks
 import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.ui.Choices
 import com.rigatoni534.hearth.ui.Grip
@@ -160,7 +161,7 @@ fun AppTray(tray: TrayState, dragging: Dragging, frost: Backdrop?, modifier: Mod
     var query by remember { mutableStateOf("") }
     var profile by remember { mutableStateOf<Profile?>(null) }
     val here = apps.profiles.firstOrNull { it.serial == profile?.serial } ?: apps.profiles.firstOrNull()
-    val sorted by remember { derivedStateOf { sortedFor(layout, apps) } }
+    val sorted by remember { derivedStateOf { sortedFor(layout, apps, hearth.looks) } }
     val shown = remember(sorted, query, here) { search(sorted.filter { here == null || it.userSerial == here.serial }, query) }
     val grid = rememberLazyGridState()
     val corner = remember { arrayOf(Offset.Zero) }
@@ -263,6 +264,7 @@ fun AppTray(tray: TrayState, dragging: Dragging, frost: Backdrop?, modifier: Mod
                         focus.clearFocus()
                         dragging.liftFromTray(app)
                     },
+                    textSize = hearth.prefs.trayText,
                     action = "Add to homescreen",
                     onAction = { layout.roomFor(HomeItem(layout.newId(), HomeItem.Kind.App, key = app.key))?.let(layout::place) },
                     // The lifted one is drawn over everything (see LiftedIcon). This keeps its place.
@@ -273,12 +275,15 @@ fun AppTray(tray: TrayState, dragging: Dragging, frost: Backdrop?, modifier: Mod
     }
 }
 
-private fun sortedFor(layout: HomeLayout, store: AppStore): List<AppEntry> = when (layout.sort) {
-    TraySort.Name -> store.apps
-    TraySort.Color -> store.apps.sortedBy { it.rainbow }
-    TraySort.Custom -> {
-        val place = layout.order.withIndex().associate { it.value to it.index }
-        store.apps.sortedBy { place[it.key] ?: Int.MAX_VALUE }
+private fun sortedFor(layout: HomeLayout, store: AppStore, looks: Looks): List<AppEntry> {
+    val shown = store.apps.filterNot { looks.of(it.key).hidden }
+    return when (layout.sort) {
+        TraySort.Name -> shown
+        TraySort.Color -> shown.sortedBy { it.rainbow }
+        TraySort.Custom -> {
+            val place = layout.order.withIndex().associate { it.value to it.index }
+            shown.sortedBy { place[it.key] ?: Int.MAX_VALUE }
+        }
     }
 }
 

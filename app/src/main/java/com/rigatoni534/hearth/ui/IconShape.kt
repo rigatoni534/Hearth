@@ -1,6 +1,5 @@
 package com.rigatoni534.hearth.ui
 
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
@@ -13,9 +12,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-
-/** The shape of every app icon. */
-val IconShape: Shape = CircleShape
 
 /** A line along the inside of [shape]. */
 fun Modifier.outlined(color: Color, shape: Shape, width: Dp = 4.dp): Modifier = drawWithCache {

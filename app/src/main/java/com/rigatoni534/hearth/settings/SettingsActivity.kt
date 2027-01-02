@@ -78,12 +78,13 @@ class SettingsActivity : ComponentActivity() {
 
 /** The settings' menus. */
 internal enum class Part(val title: String, val about: String, @DrawableRes val icon: Int) {
-    Home("Homescreen", "Grid and dock size, app names", R.drawable.ic_grid),
-    Dock("Dock and app tray", "Suggestions and sorting", R.drawable.ms_touch_app),
+    Home("Homescreen", "Grid and dock size, names", R.drawable.ic_grid),
+    Icons("Icons", "Shape and liquid glass", R.drawable.ic_shapes),
+    Dock("Dock and app tray", "Suggestions, sorting, hidden apps", R.drawable.ms_touch_app),
     Look("Wallpaper and colors", "Shapes, seasons and holidays", R.drawable.ms_palette),
     Glass("Glass", "Frosted, liquid, both or neither", R.drawable.ms_water_drop),
     Weather("Weather", "Place, effects, sounds and degrees", R.drawable.ic_sun),
-    Hearth("Hearth", "Updates, homescreen app, start over", R.drawable.ms_home),
+    Hearth("Hearth", "Updates, PastaPlayer, start over", R.drawable.ms_home),
 }
 
 /** A list of menus that each open on their own. On a tablet the list stays next to the one that's open. */

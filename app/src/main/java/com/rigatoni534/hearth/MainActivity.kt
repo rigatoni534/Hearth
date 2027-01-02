@@ -42,12 +42,13 @@ class MainActivity : ComponentActivity() {
             }
             val scope = rememberCoroutineScope()
             val pasta = remember { PastaLink(applicationContext, scope) }
-            LifecycleStartEffect(pasta) {
-                pasta.start()
+            val together = hearth.prefs.pastaPlayer
+            LifecycleStartEffect(pasta, together) {
+                if (together) pasta.start()
                 onStopOrDispose { pasta.stop() }
             }
             // The whole homescreen takes on the colours of the song that's on.
-            HearthTheme(songSeed = pasta.seed?.takeIf { hearth.prefs.songColors }?.let(::Color)) {
+            HearthTheme(songSeed = pasta.seed?.takeIf { together && hearth.prefs.songColors }?.let(::Color)) {
                 HomeScreen(pasta, homePresses, panel) { panel = it }
             }
         }

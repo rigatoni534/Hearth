@@ -3,6 +3,7 @@ package com.rigatoni534.hearth
 import android.app.Application
 import android.content.Context
 import com.rigatoni534.hearth.apps.AppStore
+import com.rigatoni534.hearth.apps.Looks
 import com.rigatoni534.hearth.apps.ShortcutStore
 import com.rigatoni534.hearth.apps.Usage
 import com.rigatoni534.hearth.home.DockPicks
@@ -20,12 +21,13 @@ class HearthApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val prefs by lazy { Prefs(this) }
     val usage by lazy { Usage(this) }
+    val looks by lazy { Looks(this) }
     val layout by lazy { HomeLayout(this, scope) }
-    val apps by lazy { AppStore(this, scope, layout, usage) }
-    val shortcuts by lazy { ShortcutStore(this, scope) }
+    val apps by lazy { AppStore(this, scope, layout, usage, prefs, looks) }
+    val shortcuts by lazy { ShortcutStore(this, scope, prefs) }
     val widgets by lazy { Widgets(this, layout, shortcuts) }
     val search by lazy { SearchWidget(this, layout, widgets) }
-    val picks by lazy { DockPicks(this, apps, layout, usage, prefs) }
+    val picks by lazy { DockPicks(this, apps, layout, usage, prefs, looks) }
     val weather by lazy { WeatherStore(this, scope, prefs) }
     val updates by lazy { Updates(this, scope, prefs) }
 }

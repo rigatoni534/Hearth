@@ -72,6 +72,18 @@ internal fun Setting(i: Int, n: Int, @DrawableRes icon: Int, name: String, about
     }
 }
 
+/** Row [i] of a group of [n], for anything. */
+@Composable
+internal fun Block(i: Int, n: Int, content: @Composable () -> Unit) =
+    Column(Modifier.fillMaxWidth().clip(groupShape(i, n)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(16.dp), Arrangement.spacedBy(12.dp)) { content() }
+
+/** The name of a [Block], in line with the other rows'. */
+@Composable
+internal fun BlockTitle(@DrawableRes icon: Int, name: String) = Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    SmallIcon(icon)
+    Text(name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+}
+
 /** A number that goes up and down one at a time. */
 @Composable
 internal fun Stepper(name: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {

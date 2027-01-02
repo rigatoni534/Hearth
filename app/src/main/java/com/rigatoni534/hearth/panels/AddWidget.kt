@@ -112,9 +112,10 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         // They belong to Hearth, so they're with the user's own.
+        val betters = if (hearth.prefs.pastaPlayer) 2 else 1
         if (here == profiles.firstOrNull()) {
             item { Heading("Better Widgets") }
-            item {
+            if (hearth.prefs.pastaPlayer) item {
                 val pasta = hearth.apps.ofPackage(BuildConfig.PASTAPLAYER)
                 Pickable(remember { Adding.Better(HomeLayout.BetterPasta) }, add, lift, Modifier.fillMaxWidth().clip(groupShape(0, 2)).background(scheme.primaryContainer).padding(16.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -131,7 +132,7 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
             }
         }
         if (here == profiles.firstOrNull()) item {
-            Pickable(remember { Adding.Better(HomeLayout.BetterWeather) }, add, lift, Modifier.fillMaxWidth().clip(groupShape(1, 2)).background(scheme.primaryContainer).padding(16.dp)) {
+            Pickable(remember { Adding.Better(HomeLayout.BetterWeather) }, add, lift, Modifier.fillMaxWidth().clip(groupShape(betters - 1, betters)).background(scheme.primaryContainer).padding(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val now = hearth.weather.weather?.at(hearth.weather.time)
                     WeatherIcon(now?.sky ?: Sky.FewClouds, now?.day ?: true, Modifier.size(52.dp))

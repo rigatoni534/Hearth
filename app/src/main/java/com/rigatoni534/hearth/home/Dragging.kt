@@ -36,6 +36,16 @@ sealed interface Lift {
     ) : Lift
 }
 
+/** What was held, for its menu: an app or a shortcut, [around] there on the screen. */
+data class Held(
+    /** What it is on the homescreen, or null for an app in the tray. */
+    val item: HomeItem?,
+    val app: AppEntry?,
+    val around: Rect,
+    /** Hearth put it in the dock by itself. */
+    val suggested: Boolean = false,
+)
+
 /**
  * Moving things around. The homescreen watches the finger for the whole screen, so what's lifted stays
  * with it even when the tray it came from goes away. Every position is in the whole screen's pixels.
@@ -58,6 +68,9 @@ class Dragging(
         private set
     var overRemove by mutableStateOf(false)
         private set
+
+    /** The app whose menu is open. It closes as soon as the app starts to move. */
+    var menu by mutableStateOf<Held?>(null)
 
     /** The one that has handles to change its size, or null. */
     var resizing by mutableStateOf<Long?>(null)
@@ -90,6 +103,7 @@ class Dragging(
 
     fun liftFromTray(app: AppEntry) {
         moved = false
+        menu = Held(null, app, Rect(finger, 32f * edge / 28f))
         lift = Lift.InTray(app, finger)
         tick()
     }
@@ -100,8 +114,14 @@ class Dragging(
         resizing = null
         lift = Lift.OverHome(item, finger - rectOf(item).topLeft, finger, new)
         spot = item
+        menu = null
+        if (item.isIcon) showMenu(item, new)
         pages.room = true
         tick()
+    }
+
+    fun showMenu(item: HomeItem, suggested: Boolean = false) {
+        menu = Held(item, null, rectOf(item), suggested)
     }
 
     /** Lifts something that's being added, by its middle. */
@@ -118,11 +138,17 @@ class Dragging(
         finger = to
         when (val now = lift) {
             is Lift.InTray -> when {
-                canSort -> onMoveInTray?.invoke(now.app, to)
+                !moved && (to - now.from).getDistance() <= slop -> Unit
+                canSort -> {
+                    moved = true
+                    menu = null
+                    onMoveInTray?.invoke(now.app, to)
+                }
                 // Sorted by itself, so there's nowhere else in the tray for it: it's going to the homescreen.
-                (to - now.from).getDistance() > slop -> {
+                else -> {
                     val item = HomeItem(layout.newId(), HomeItem.Kind.App, key = now.app.key)
                     moved = true
+                    menu = null
                     lift = Lift.OverHome(item, Offset(cell.width / 2, cell.height / 2), now.from, new = true)
                     pages.room = true
                     closeTray()
@@ -130,7 +156,10 @@ class Dragging(
                 }
             }
             is Lift.OverHome -> {
-                if ((to - now.from).getDistance() > slop) moved = true
+                if ((to - now.from).getDistance() > slop) {
+                    moved = true
+                    menu = null
+                }
                 if (moved) aim()
             }
             null -> Unit
@@ -169,21 +198,26 @@ class Dragging(
     fun drop() {
         when (val now = lift) {
             is Lift.OverHome -> when {
-                // Held and let go again: that's for changing its size.
-                !moved && !now.new -> if (widgets.limits(now.item).any) resizing = now.item.id
+                // Held and let go again: an app has its menu open now, and a widget gets another size.
+                !moved -> if (!now.new && widgets.limits(now.item).any) resizing = now.item.id
                 overRemove -> if (!now.new) widgets.remove(now.item)
                 else -> spot?.let { spot ->
                     if (now.adding != null) onAdd(now.adding, spot)
                     else layout.place(spot)?.let { if (spot.place == HomeItem.Place.Grid) pages.renumber(spot.page, it) }
                 }
             }
-            is Lift.InTray -> if (canSort) layout.save()
+            is Lift.InTray -> if (canSort && moved) layout.save()
             null -> Unit
         }
-        cancel()
+        end()
     }
 
     fun cancel() {
+        menu = null
+        end()
+    }
+
+    private fun end() {
         lift = null
         spot = null
         overRemove = false

@@ -45,6 +45,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -86,6 +87,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.panels.AddWidget
+import com.rigatoni534.hearth.panels.Customize
 import com.rigatoni534.hearth.panels.HoldMenu
 import com.rigatoni534.hearth.panels.Wallpapers
 import com.rigatoni534.hearth.seasons.Holiday
@@ -95,10 +97,12 @@ import com.rigatoni534.hearth.seasons.or
 import com.rigatoni534.hearth.settings.SettingsActivity
 import com.rigatoni534.hearth.shapes.BouncingShapes
 import com.rigatoni534.hearth.shapes.PhoneMotion
+import com.rigatoni534.hearth.shapes.ShapeMotion
 import com.rigatoni534.hearth.shapes.ShapeReact
 import com.rigatoni534.hearth.shapes.ShapeWeather
 import com.rigatoni534.hearth.together.PastaLink
 import com.rigatoni534.hearth.ui.Feel
+import com.rigatoni534.hearth.ui.LocalUnderIcons
 import com.rigatoni534.hearth.ui.frosted
 import com.rigatoni534.hearth.ui.isTablet
 import com.rigatoni534.hearth.ui.rememberFrost
@@ -123,6 +127,9 @@ sealed interface Panel {
     data class Menu(val at: Offset) : Panel
     data object Wallpapers : Panel
     data object AddWidget : Panel
+
+    /** How the app of [key] looks. */
+    data class Customize(val key: String) : Panel
 
     /** The weather, or with [picking] where it's from. */
     data class Forecast(val picking: Boolean = false) : Panel
@@ -163,6 +170,7 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             if (!tray.wanted) pages.goTo(0)
             tray.close()
             dragging.resizing = null
+            dragging.menu = null
         }
     }
     // Something new shows itself.
@@ -189,8 +197,8 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             tray.closeNow()
         }
     }
-    LaunchedEffect(layout.items, layout.size, apps.apps, prefs.suggestions, starts) { hearth.picks.refresh() }
-    LaunchedEffect(layout.items, role.held) { hearth.shortcuts.load(layout.items.filter { it.kind == HomeItem.Kind.Shortcut }.map { it.key }) }
+    LaunchedEffect(layout.items, layout.size, apps.apps, prefs.suggestions, hearth.looks.all, starts) { hearth.picks.refresh() }
+    LaunchedEffect(layout.items, role.held, prefs.iconForm, prefs.glassIcons, prefs.glassTint) { hearth.shortcuts.load(layout.items.filter { it.kind == HomeItem.Kind.Shortcut }.map { it.key }) }
 
     val updates = hearth.updates
     LifecycleResumeEffect(updates) {
@@ -260,13 +268,13 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             .draggable(
                 rememberDraggableState { tray.drag(it) },
                 Orientation.Vertical,
-                enabled = panel == null && dragging.resizing == null,
+                enabled = panel == null && dragging.resizing == null && dragging.menu == null,
                 onDragStopped = { tray.letGo(it) },
             )
             .draggable(
                 rememberDraggableState { pages.drag(it) },
                 Orientation.Horizontal,
-                enabled = panel == null && dragging.resizing == null && !tray.wanted,
+                enabled = panel == null && dragging.resizing == null && dragging.menu == null && !tray.wanted,
                 onDragStopped = { pages.letGo(it) },
             ),
     ) {
@@ -312,7 +320,8 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
                     if (outside != null) weatherEffects(outside, seconds.floatValue, this.density, if (prefs.weatherShapes) onShapes::ground else null)
                 } else Modifier)
                 .background(MaterialTheme.colorScheme.surface),
-            interactive = true,
+            // Float only floats. React is the one for touching.
+            interactive = prefs.wallpaper != ShapeMotion.Float,
             onPoke = tick,
             onBump = if (feels && prefs.bounceHaptics) { squish -> scope.launch(Dispatchers.Default) { feel.bump(squish) } } else null,
             motion = prefs.wallpaper,
@@ -336,7 +345,7 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(dockLeft, dockTop).size(dockWidth, DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
             SearchBar(hearth.search, apps, frost, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(side, searchTop).width(searchWidth))
             if (pages.count > 1) PageDots(pages, Modifier.align(Alignment.TopCenter).offset(y = dockTop - DotsHeight + (DotsHeight - 8.dp) / 2))
-            HomeItems(dragging, pages, pasta, frost, seconds, { onPanel(Panel.Forecast()) })
+            CompositionLocalProvider(LocalUnderIcons provides frost) { HomeItems(dragging, pages, pasta, frost, seconds, { onPanel(Panel.Forecast()) }) }
             AnimatedVisibility(
                 visible = !role.held,
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).padding(horizontal = 16.dp).padding(bottom = height - dockTop + DotsHeight),
@@ -353,6 +362,7 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
         RemoveTarget(dragging, frost, Modifier.align(Alignment.TopCenter))
         AppTray(tray, dragging, frost)
         (dragging.lift as? Lift.InTray)?.let { LiftedIcon(it, dragging) }
+        AppMenu(dragging, frost) { onPanel(Panel.Customize(it)) }
         when (panel) {
             is Panel.Menu -> HoldMenu(
                 panel.at, frost,
@@ -366,6 +376,7 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             )
             Panel.Wallpapers -> Wallpapers(prefs, frost) { onPanel(null) }
             Panel.AddWidget -> AddWidget(frost, onAdd = { adding -> activity?.let { hearth.widgets.add(it, adding) } }, onHold = dragging::liftNew) { onPanel(null) }
+            is Panel.Customize -> CompositionLocalProvider(LocalUnderIcons provides frost) { Customize(panel.key, frost) { onPanel(null) } }
             is Panel.Forecast -> Forecast(weather, prefs.weatherPlace, prefs.weatherUnit, frost, panel.picking) { onPanel(null) }
             null -> Unit
         }
@@ -420,7 +431,8 @@ private fun RemoveTarget(dragging: Dragging, frost: Backdrop?, modifier: Modifie
     var new by remember { mutableStateOf(false) }
     if (lift != null) new = lift.new
     AnimatedVisibility(
-        visible = lift != null,
+        // Only once it's on its way: before that there's a menu.
+        visible = lift != null && dragging.menu == null,
         modifier = modifier.statusBarsPadding().padding(top = 8.dp).onGloballyPositioned { dragging.removeBelow = it.positionInRoot().y + it.size.height },
         enter = slideInVertically(motion.defaultSpatialSpec()) { -it * 2 } + fadeIn(motion.defaultEffectsSpec()),
         exit = slideOutVertically(motion.fastSpatialSpec()) { -it * 2 } + fadeOut(motion.fastEffectsSpec()),

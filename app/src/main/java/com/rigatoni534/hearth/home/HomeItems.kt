@@ -57,7 +57,6 @@ import com.rigatoni534.hearth.apps.componentOf
 import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.together.BetterWidget
 import com.rigatoni534.hearth.together.PastaLink
-import com.rigatoni534.hearth.ui.IconShape
 import com.rigatoni534.hearth.ui.outlined
 import com.rigatoni534.hearth.seasons.Pick
 import com.rigatoni534.hearth.weather.WeatherWidget
@@ -73,7 +72,8 @@ fun HomeItems(dragging: Dragging, pages: Pages, pasta: PastaLink, frost: Backdro
     val lift = dragging.overHome
     val still = remember { mutableFloatStateOf(0f) }
     Box(modifier.fillMaxSize()) {
-        dragging.spot?.let { spot -> if (lift != null) SpotOutline(spot, dragging, hearth) }
+        // Not while it's only held, with its menu open.
+        dragging.spot?.let { spot -> if (lift != null && dragging.menu == null) SpotOutline(spot, dragging, hearth) }
 
         // The dock's empty places, filled by Hearth. One that's lifted is on its way to being the user's own.
         for ((slot, app) in hearth.picks.picks) key(app) {
@@ -84,7 +84,7 @@ fun HomeItems(dragging: Dragging, pages: Pages, pasta: PastaLink, frost: Backdro
                     val own = { layout.newId().let { item.copy(id = it) } }
                     AppIcon(
                         entry, { view, from -> hearth.apps.open(entry, view, from) },
-                        onHold = { dragging.liftFromHome(own(), new = true) },
+                        onHold = { dragging.liftFromHome(own(), new = true) }, onMenu = { dragging.showMenu(own(), suggested = true) },
                         action = "Keep in the dock", onAction = { layout.place(own()) },
                         modifier = Modifier.fillMaxSize(), named = false, suggested = true, size = sizeIn(item.place, dragging, false),
                     )
@@ -106,17 +106,19 @@ fun HomeItems(dragging: Dragging, pages: Pages, pasta: PastaLink, frost: Backdro
 @Composable
 private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, pasta: PastaLink, frost: Backdrop?, lift: Lift.OverHome?, seconds: FloatState, onWeather: () -> Unit) {
     val named = item.place == HomeItem.Place.Grid && hearth.prefs.appNames
+    val text = hearth.prefs.homeText
+    val menu = { dragging.showMenu(item) }
     val hold = { dragging.liftFromHome(item) }
     val remove = { hearth.widgets.remove(item) }
     // Ones without a button of their own still say what can be done with them.
     val actions = Modifier.semantics { customActions = listOf(CustomAccessibilityAction("Remove") { remove(); true }) }
     when (item.kind) {
         HomeItem.Kind.App -> hearth.apps.find(item.key)?.let { app ->
-            AppIcon(app, { view, from -> hearth.apps.open(app, view, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place, dragging, named))
+            AppIcon(app, { view, from -> hearth.apps.open(app, view, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place, dragging, named), textSize = text, onMenu = menu)
         }
         HomeItem.Kind.Shortcut -> {
             val entry = hearth.shortcuts.find(item.key, item.label)
-            AppIcon(entry, { _, from -> hearth.shortcuts.open(entry, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place, dragging, named))
+            AppIcon(entry, { _, from -> hearth.shortcuts.open(entry, from) }, hold, "Remove", remove, Modifier.fillMaxSize(), named, size = sizeIn(item.place, dragging, named), textSize = text, onMenu = menu)
         }
         HomeItem.Kind.Better -> {
             val held = actions.holdToLift(item, onHold = hold).padding(4.dp)
@@ -135,7 +137,7 @@ private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, pasta
 private fun sizeIn(place: HomeItem.Place, dragging: Dragging, named: Boolean): Dp = with(LocalDensity.current) {
     if (place == HomeItem.Place.Dock) (dragging.dock.width / LocalContext.current.hearth.layout.size.dock).toDp().minus(8.dp).coerceIn(28.dp, DockIconSize)
     else {
-        val name = if (named) MaterialTheme.typography.labelMedium.lineHeight.toDp() + 10.dp else 8.dp
+        val name = if (named) lineOf(LocalContext.current.hearth.prefs.homeText).toDp() + 10.dp else 8.dp
         minOf(dragging.cell.width.toDp() - 12.dp, dragging.cell.height.toDp() - name).coerceIn(28.dp, IconSize)
     }
 }
@@ -222,7 +224,8 @@ private fun SpotOutline(spot: HomeItem, dragging: Dragging, hearth: HearthApp) {
     Box(Modifier.offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }.exactly { home.size }) {
         if (spot.isIcon) {
             val named = spot.place == HomeItem.Place.Grid && hearth.prefs.appNames
-            IconAndName(if (named) "" else null, Modifier.fillMaxSize()) { Box(Modifier.size(sizeIn(spot.place, dragging, named)).outlined(color, IconShape, 4.dp)) }
+            val form = hearth.apps.find(spot.key)?.takeIf { spot.kind == HomeItem.Kind.App }?.form ?: hearth.prefs.iconForm
+            IconAndName(if (named) "" else null, Modifier.fillMaxSize(), hearth.prefs.homeText) { Box(Modifier.size(sizeIn(spot.place, dragging, named)).outlined(color, form.shape, 4.dp)) }
         } else {
             Box(Modifier.fillMaxSize().padding(4.dp).outlined(color, RoundedCornerShape(28.dp), 4.dp))
         }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.rigatoni534.hearth.Prefs
+import com.rigatoni534.hearth.apps.IconKind
 import com.rigatoni534.hearth.hearth
 import kotlin.random.Random
 
@@ -49,8 +52,15 @@ private val LiquidEdge = Highlight(width = 1.dp, alpha = 0.6f)
 /** What's under the glass, to be recorded with `layerBackdrop`, or null when nothing's going to look through: glass is off, or this is a phone before Android 12, which can't blur. */
 @Composable
 fun rememberFrost(): LayerBackdrop? {
-    val prefs = LocalContext.current.hearth.prefs
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (prefs.frostedGlass || prefs.liquidGlass)) rememberLayerBackdrop() else null
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+    val hearth = LocalContext.current.hearth
+    val prefs = hearth.prefs
+    val icons = prefs.glassIcons || hearth.looks.all.values.any { it.kind == IconKind.Glass }
+    if (!prefs.frostedGlass && !prefs.liquidGlass && !icons) return null
+    val under = rememberLayerBackdrop()
+    // Each icon looks at it. As a picture it's drawn once for all of them, and not again for each.
+    SideEffect { under.graphicsLayer.compositingStrategy = if (icons) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+    return under
 }
 
 /** A surface of [color] in [shape], of the glass that's picked in Hearth's settings, over [under]. Without that it's just [color]. */

@@ -10,6 +10,7 @@ import android.os.UserHandle
 import android.os.UserManager
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateMapOf
+import com.rigatoni534.hearth.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,7 +20,7 @@ import kotlinx.coroutines.withContext
 class ShortcutEntry(key: String, label: String) : IconEntry(key, label)
 
 /** The shortcuts of other apps. Android only shares them with the phone's homescreen. */
-class ShortcutStore(private val context: Context, private val scope: CoroutineScope) {
+class ShortcutStore(private val context: Context, private val scope: CoroutineScope, private val prefs: Prefs) {
     private val launcher = context.getSystemService(LauncherApps::class.java)
     private val users = context.getSystemService(UserManager::class.java)
     private val iconPx = (60 * context.resources.displayMetrics.density).toInt()
@@ -33,7 +34,7 @@ class ShortcutStore(private val context: Context, private val scope: CoroutineSc
     /** Reads the ones that are on the homescreen. */
     fun load(keys: List<String>) {
         if (!launcher.hasShortcutHostPermission()) return
-        for (key in keys) if (known[key]?.icon == null) scope.launch {
+        for (key in keys) if (known[key].let { it?.icon == null || it.drawnAs != recipe() }) scope.launch {
             val info = withContext(Dispatchers.IO) {
                 runCatching {
                     val query = LauncherApps.ShortcutQuery().setPackage(packageOf(key)).setShortcutIds(listOf(idOf(key)))
@@ -47,12 +48,14 @@ class ShortcutStore(private val context: Context, private val scope: CoroutineSc
 
     suspend fun entry(info: ShortcutInfo): ShortcutEntry {
         val entry = ShortcutEntry(keyOf(info), (info.shortLabel ?: info.longLabel ?: "").toString())
-        val drawn = withContext(Dispatchers.IO) {
-            runCatching { launcher.getShortcutIconDrawable(info, 0)?.let { roundIcon(context, it, iconPx, info.userHandle) } }.getOrNull()?.let { it to lookAt(it) }
-        }
-        drawn?.let { (bitmap, look) -> entry.show(bitmap, look) }
+        val recipe = recipe()
+        entry.form = recipe.form
+        val drawn = withContext(Dispatchers.IO) { runCatching { launcher.getShortcutIconDrawable(info, 0)?.let { drawn(context, it, iconPx, info.userHandle, recipe) } }.getOrNull() }
+        drawn?.showOn(entry)
         return entry
     }
+
+    private fun recipe() = prefs.iconRecipe()
 
     /** What [app] offers for the homescreen right now. */
     suspend fun of(app: AppEntry): List<ShortcutInfo> = withContext(Dispatchers.IO) {

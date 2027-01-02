@@ -174,10 +174,10 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
     }
 
     /** The first time, there's the Better Widget. The dock fills itself. */
-    fun fillIfNew(apps: AppStore) {
+    fun fillIfNew(apps: AppStore, pasta: Boolean) {
         if (!fresh || apps.apps.isEmpty()) return
         fresh = false
-        items = listOfNotNull(better().takeIf { apps.ofPackage(BuildConfig.PASTAPLAYER) != null })
+        items = listOfNotNull(better().takeIf { pasta && apps.ofPackage(BuildConfig.PASTAPLAYER) != null })
         save()
     }
 
@@ -190,14 +190,14 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
     )
 
     /** Back to how it was the first time. */
-    fun startOver(apps: AppStore) {
+    fun startOver(apps: AppStore, pasta: Boolean) {
         before = null
         size = GridSize.usual(context.isTablet)
         items = emptyList()
         order = emptyList()
         sort = TraySort.Name
         fresh = true
-        fillIfNew(apps)
+        fillIfNew(apps, pasta)
     }
 
     fun save() {
