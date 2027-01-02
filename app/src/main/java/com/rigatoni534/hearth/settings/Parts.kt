@@ -26,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -240,14 +241,26 @@ private fun LookPart(hearth: HearthApp) {
 
 @Composable
 private fun GlassPart(prefs: Prefs) {
-    val rows = if (prefs.liquidGlass) 5 else 3
+    val frost = if (prefs.frostedGlass) 2 else 0
+    val rows = 3 + frost + if (prefs.liquidGlass) 2 else 0
     GlassPreview(prefs, groupShape(0, rows))
     Setting(
         1, rows, R.drawable.ms_ac_unit, "Frosted glass",
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Blurs what's behind it" else "Needs Android 12", prefs.frostedGlass,
     ) { prefs.frostedGlass = !prefs.frostedGlass }
+    if (prefs.frostedGlass) {
+        Block(2, rows) {
+            Tuning("Tint", prefs.frostTint, 0.08f..0.85f) { prefs.frostTint = it }
+            Tuning("Blur", prefs.frostBlur, 0.25f..2.5f) { prefs.frostBlur = it }
+            Tuning("Sheen", prefs.frostMatte, 0f..1f) { prefs.frostMatte = it }
+            Tuning("Grain", prefs.frostGrain, 0f..1f) { prefs.frostGrain = it }
+            Tuning("Edge", prefs.frostEdge, 0f..1f) { prefs.frostEdge = it }
+            if (!prefs.frostIsUsual) TextButton(prefs::resetFrost, ButtonDefaults.shapes()) { Text("Reset") }
+        }
+        Setting(3, rows, R.drawable.ms_auto_awesome, "High quality blur", "Smoother, but takes more battery and can stutter", prefs.frostSmooth) { prefs.frostSmooth = !prefs.frostSmooth }
+    }
     Setting(
-        2, rows, R.drawable.ms_water_drop, "Liquid glass",
+        2 + frost, rows, R.drawable.ms_water_drop, "Liquid glass",
         when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> if (prefs.frostedGlass) "Bends what's behind it at the edges" else "Clear, and bends what's behind it at the edges"
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> "Clear. Bending needs Android 13."
@@ -256,12 +269,12 @@ private fun GlassPart(prefs: Prefs) {
         prefs.liquidGlass,
     ) { prefs.liquidGlass = !prefs.liquidGlass }
     if (prefs.liquidGlass) {
-        Column(Modifier.fillMaxWidth().clip(groupShape(3, rows)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().clip(groupShape(3 + frost, rows)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp)) {
             // Frosted glass is never clear.
             if (!prefs.frostedGlass) Tuning("Clarity", prefs.glassClarity, 0f..1f) { prefs.glassClarity = it }
             Tuning("Bend", prefs.glassBend, 0f..2f) { prefs.glassBend = it }
         }
-        Setting(4, rows, R.drawable.ic_rainbow, "Rainbow edges", "Splits the light where it bends", prefs.glassRainbow) { prefs.glassRainbow = !prefs.glassRainbow }
+        Setting(4 + frost, rows, R.drawable.ic_rainbow, "Rainbow edges", "Splits the light where it bends", prefs.glassRainbow) { prefs.glassRainbow = !prefs.glassRainbow }
     }
 }
 

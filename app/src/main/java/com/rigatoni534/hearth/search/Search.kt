@@ -97,7 +97,7 @@ class Search(private val hearth: HearthApp) {
         if (low.length >= 3 && Torch.any { it.startsWith(low) } && hasFlash()) all += Find("torch", if (torch) "Turn the flashlight off" else "Turn the flashlight on", null, R.drawable.ic_flashlight) { flip() }
         if (low.length >= 4 && ("weather".startsWith(low) || "forecast".startsWith(low))) hearth.weather.weather?.let { w ->
             val now = w.at(hearth.weather.time)
-            all += Find("weather", "${prefs.weatherUnit.degrees(now.temperature)} and ${now.sky.label.lowercase()}", w.place.name, R.drawable.ic_sun) { it.startActivity(Intent(it, com.rigatoni534.hearth.MainActivity::class.java).putExtra(com.rigatoni534.hearth.MainActivity.Show, com.rigatoni534.hearth.MainActivity.ShowWeather)) }
+            all += Find("weather", "${prefs.weatherUnit.degrees(now.temp)} and ${now.sky.label.lowercase()}", w.place.name, R.drawable.ic_sun) { it.startActivity(Intent(it, com.rigatoni534.hearth.MainActivity::class.java).putExtra(com.rigatoni534.hearth.MainActivity.Show, com.rigatoni534.hearth.MainActivity.ShowWeather)) }
         }
         return all.takeIf { it.isNotEmpty() }?.let { Finds(Finds.Kind.Do, it) }
     }

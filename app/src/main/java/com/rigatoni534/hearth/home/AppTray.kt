@@ -228,7 +228,7 @@ fun AppTray(tray: TrayState, dragging: Dragging, frost: Backdrop?, modifier: Mod
             .fillMaxSize()
             .offset { IntOffset(0, ((1f - tray.open) * tray.height).toInt()) }
             // Only while it's there to see: blurring takes work.
-            .then(if (away) Modifier else Modifier.frosted(frost, sheet, scheme.surfaceContainer).clip(sheet))
+            .then(if (away) Modifier else Modifier.frosted(frost, sheet, scheme.surfaceContainer, popup = true).clip(sheet))
             // Nothing behind it gets touched.
             .pointerInput(Unit) { }
             .then(if (away) Modifier.clearAndSetSemantics { } else Modifier)

@@ -111,7 +111,7 @@ private fun Choice(row: MenuRow, shape: Shape, pad: Dp, frost: Backdrop?, onClic
         Modifier
             .fillMaxWidth()
             .pressSquish(press)
-            .frosted(frost, shape, scheme.surfaceContainerHigh)
+            .frosted(frost, shape, scheme.surfaceContainerHigh, popup = true)
             .clip(shape)
             .clickable(press, LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = pad),

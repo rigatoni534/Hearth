@@ -47,6 +47,25 @@ class Prefs(context: Context) {
     var frostedGlass by flag("glass_frosted", true)
     var liquidGlass by flag("glass_liquid", false)
 
+    /** How frosted glass looks, the same as in PastaPlayer: how much of its own colour it keeps, how blurry it is, its sheen, its grain and its edge. */
+    var frostTint by part("frost_tint", FrostUsual[0], 0.08f..0.85f)
+    var frostBlur by part("frost_blur", FrostUsual[1], 0.25f..2.5f)
+    var frostMatte by part("frost_matte", FrostUsual[2])
+    var frostGrain by part("frost_grain", FrostUsual[3])
+    var frostEdge by part("frost_edge", FrostUsual[4])
+
+    /** More blur than phones do easily. */
+    var frostSmooth by flag("frost_smooth", false)
+    val frostIsUsual get() = listOf(frostTint, frostBlur, frostMatte, frostGrain, frostEdge) == FrostUsual
+
+    fun resetFrost() {
+        frostTint = FrostUsual[0]
+        frostBlur = FrostUsual[1]
+        frostMatte = FrostUsual[2]
+        frostGrain = FrostUsual[3]
+        frostEdge = FrostUsual[4]
+    }
+
     /** 0 = tinted, 1 = nearly clear. Only for liquid glass that isn't frosted. */
     var glassClarity by saved("glass_clarity", 0.5f, { it.toString() }) { it.toFloatOrNull()?.coerceIn(0f, 1f) }
 
@@ -110,6 +129,8 @@ class Prefs(context: Context) {
         }
     }) { name -> if (name == "-") Pick.Off else enumValues<T>().firstOrNull { it.name == name }?.let { Pick.Always(it) } }
 
+    private fun part(key: String, default: Float, range: ClosedFloatingPointRange<Float> = 0f..1f) = saved(key, default, { it.toString() }) { it.toFloatOrNull()?.coerceIn(range) }
+
     private fun flag(key: String, default: Boolean) = saved(key, default, { it.toString() }) { it.toBooleanStrictOrNull() }
 
     private fun <T> saved(key: String, default: T, write: (T) -> String, read: (String) -> T?) = object : ReadWriteProperty<Prefs, T> {
@@ -123,6 +144,7 @@ class Prefs(context: Context) {
 
     companion object {
         const val TextUsual = 12
+        private val FrostUsual = listOf(0.22f, 1.2f, 0.23f, 0.29f, 0.40f)
         val TextSizes = 8..20
     }
 }
