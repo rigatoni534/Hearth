@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -58,10 +57,7 @@ data class Scene(
 
     /** 0 and 1 are a new moon, a half is a full one. */
     val moon: Float
-        get() {
-            val days = ChronoUnit.DAYS.between(LocalDate.of(2000, 1, 6), date) % 29.530588853
-            return (days / 29.530588853).toFloat().let { if (it < 0) it + 1 else it }
-        }
+        get() = moonOn(date)
 
     /** The colours of the sky, from the top down. All dark enough at the top for white text. */
     val colors: List<Color>

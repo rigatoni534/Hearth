@@ -2,6 +2,13 @@
 
 package com.rigatoni534.hearth.settings
 
+import com.rigatoni534.hearth.weather.WeatherActivity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.FlowRow
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -93,7 +100,6 @@ import com.rigatoni534.hearth.weather.Season
 import com.rigatoni534.hearth.weather.Sky
 import com.rigatoni534.hearth.weather.TempUnit
 import com.rigatoni534.hearth.weather.WeatherIcon
-import com.rigatoni534.hearth.weather.WeatherPlace
 import com.rigatoni534.hearth.weather.WeatherSounds
 import java.time.LocalDate
 import kotlinx.coroutines.delay
@@ -285,14 +291,11 @@ private fun WeatherPart(prefs: Prefs) {
     // With weather everywhere there's one more, and with sounds another.
     val more = if (prefs.weatherEverywhere) 1 else 0
     val count = 7 + more + if (prefs.weatherSounds) 1 else 0
+    val store = context.hearth.weather
     Setting(
-        0, count, R.drawable.ic_place, "Place",
-        when (val place = prefs.weatherPlace) {
-            WeatherPlace.None -> "Pick one to see the weather"
-            WeatherPlace.Here -> "Where you are"
-            is WeatherPlace.At -> place.place.name
-        },
-    ) { context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.Show, MainActivity.ShowWeatherPlace)) }
+        0, count, R.drawable.ic_place, if (store.places.size > 1) "Places" else "Place",
+        if (store.places.isEmpty()) "Pick one to see the weather" else store.places.joinToString { store.of(it).name },
+    ) { context.startActivity(WeatherActivity.intent(context, list = true)) }
     Setting(1, count, R.drawable.ms_wallpaper, "Pictures", if (prefs.weatherPictures) "The season and the weather, behind the widget" else "Off. The widget is glass, like PastaPlayer's.", prefs.weatherPictures) { prefs.weatherPictures = !prefs.weatherPictures }
     Setting(2, count, R.drawable.ic_rain, "Weather everywhere", "Rain, snow and the rest on the whole homescreen, not just the widget", prefs.weatherEverywhere) { prefs.weatherEverywhere = !prefs.weatherEverywhere }
     if (prefs.weatherEverywhere) {
@@ -312,6 +315,68 @@ private fun WeatherPart(prefs: Prefs) {
             Text("Degrees", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
         }
         Choices(TempUnit.entries, prefs.weatherUnit, { it.label }, { prefs.weatherUnit = it })
+    }
+    WeatherTells(prefs)
+}
+
+/** The weather's notifications. */
+@Composable
+private fun WeatherTells(prefs: Prefs) {
+    val hearth = LocalContext.current.hearth
+    val news = hearth.weatherNews
+    val store = hearth.weather
+    // What was being turned on when Android asked whether Hearth may send any.
+    var turning by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var refused by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) turning?.invoke()
+        refused = !it
+        turning = null
+        news.plan()
+    }
+    fun turn(on: Boolean, set: (Boolean) -> Unit) {
+        if (!on && !news.canTell && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            turning = { set(true) }
+            ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            set(!on)
+            news.plan()
+        }
+    }
+    val any = news.wanted.isNotEmpty()
+    val more = if (any && store.places.size > 1) 1 else 0
+    val n = 4 + more + if (prefs.tellMorning) 1 else 0
+    val at = if (prefs.tellMorning) 1 else 0
+    Text("Notifications", Modifier.padding(start = 8.dp, top = 16.dp, bottom = 3.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmallEmphasized)
+    if (refused) Text("Android doesn't let Hearth send notifications. You can change that in Hearth's app info.", Modifier.padding(start = 8.dp, bottom = 6.dp), MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    Setting(0, n, R.drawable.ic_sun, "Morning forecast", "What the day brings, once a day", prefs.tellMorning) { turn(prefs.tellMorning) { prefs.tellMorning = it } }
+    if (prefs.tellMorning) Block(1, n) {
+        val clock24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text("Around", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                fun later(by: Int) {
+                    prefs.tellAt = (prefs.tellAt + by).mod(24 * 60)
+                    news.plan()
+                }
+                FilledTonalIconButton({ later(-30) }, IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ms_remove), "Earlier") }
+                Text(java.time.LocalTime.of(prefs.tellAt / 60, prefs.tellAt % 60).format(java.time.format.DateTimeFormatter.ofPattern(if (clock24) "HH:mm" else "h:mm a")), style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onSurface)
+                FilledTonalIconButton({ later(30) }, IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ms_add), "Later") }
+            }
+        }
+    }
+    Setting(1 + at, n, R.drawable.ic_rain, "Rain and snow", "Within the hour before it starts, by day", prefs.tellRain) { turn(prefs.tellRain) { prefs.tellRain = it } }
+    Setting(2 + at, n, R.drawable.ic_thermometer, "Big changes", "Freezing nights, and much colder or warmer days", prefs.tellChanges) { turn(prefs.tellChanges) { prefs.tellChanges = it } }
+    Setting(3 + at, n, R.drawable.ic_warning, "Warnings", "Official ones, from the US National Weather Service. Hearth looks every half hour, so don't rely on it in an emergency.", prefs.tellAlerts) { turn(prefs.tellAlerts) { prefs.tellAlerts = it } }
+    if (more == 1) Block(n - 1, n) {
+        BlockTitle(R.drawable.ic_place, "For")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (place in store.places) {
+                val name = place.encode()
+                val told = prefs.weatherTold.ifEmpty { setOf(store.home.where.encode()) }
+                FilterChip(name in told, { if (name !in told) prefs.weatherTold = told + name else if (told.size > 1) prefs.weatherTold = told - name }, { Text(store.of(place).name) })
+            }
+        }
     }
 }
 

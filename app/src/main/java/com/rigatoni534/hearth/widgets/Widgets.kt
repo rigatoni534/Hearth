@@ -24,7 +24,8 @@ import kotlin.math.ceil
 /** Something that can be added to the homescreen, besides an app. */
 sealed interface Adding {
     /** One that Hearth draws: its own weather, or what another app describes ([Betters]). */
-    data class Better(val which: String) : Adding
+    /** [label] is the place a weather widget is about. */
+    data class Better(val which: String, val label: String = "") : Adding
     class Widget(val info: AppWidgetProviderInfo) : Adding
     class Shortcut(val info: ShortcutInfo) : Adding
 
@@ -71,7 +72,7 @@ class Widgets(private val context: Context, private val layout: HomeLayout, priv
             // Something that's as wide as a phone is half of a tablet.
             val most = if (layout.size.columns >= 8) layout.size.columns / 2 else layout.size.columns
             HomeItem(layout.newId(), HomeItem.Kind.Better, w = w.coerceAtMost(if (w == Betters.Whole) most else layout.size.columns), h = h.coerceAtMost(layout.size.rows), key = kind.key, label = kind.label)
-        } ?: layout.better(adding.which)
+        } ?: layout.better(adding.which).copy(label = adding.label)
         is Adding.Widget -> {
             val (w, h) = cells(adding.info)
             HomeItem(

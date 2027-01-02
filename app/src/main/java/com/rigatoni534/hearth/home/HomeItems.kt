@@ -59,7 +59,10 @@ import com.rigatoni534.hearth.together.PlayerWidget
 import com.rigatoni534.hearth.together.Players
 import com.rigatoni534.hearth.ui.outlined
 import com.rigatoni534.hearth.seasons.Pick
+import com.rigatoni534.hearth.weather.WeatherPane
+import com.rigatoni534.hearth.weather.WeatherPlace
 import com.rigatoni534.hearth.weather.WeatherWidget
+import com.rigatoni534.hearth.weather.WeatherWidgets
 import com.rigatoni534.hearth.widgets.WidgetPreview
 import com.rigatoni534.hearth.widgets.WidgetView
 import kotlin.math.roundToInt
@@ -67,7 +70,7 @@ import kotlinx.coroutines.launch
 
 /** Everything on the pages and in the dock. What's in between lets touches through to the shapes. */
 @Composable
-fun HomeItems(dragging: Dragging, pages: Pages, players: Players, frost: Backdrop?, seconds: FloatState, onWeather: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeItems(dragging: Dragging, pages: Pages, players: Players, frost: Backdrop?, seconds: FloatState, modifier: Modifier = Modifier) {
     val hearth = LocalContext.current.hearth
     val layout = hearth.layout
     val lift = dragging.overHome
@@ -101,14 +104,14 @@ fun HomeItems(dragging: Dragging, pages: Pages, players: Players, frost: Backdro
             val lifted = lift?.item?.id == item.id
             // The weather only moves on the page that's there to see.
             val seen by remember(item.page, item.place) { derivedStateOf { item.place == HomeItem.Place.Dock || pages.shows(item.page) } }
-            Placed(item, dragging, pages, lifted) { Content(item, dragging, hearth, players, frost, lift, if (seen || lifted) seconds else still, onWeather) }
+            Placed(item, dragging, pages, lifted) { Content(item, dragging, hearth, players, frost, lift, if (seen || lifted) seconds else still) }
         }
         dragging.resizing?.let { id -> layout.items.firstOrNull { it.id == id }?.let { Resizer(it, dragging, hearth) } }
     }
 }
 
 @Composable
-private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, players: Players, frost: Backdrop?, lift: Lift.OverHome?, seconds: FloatState, onWeather: () -> Unit) {
+private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, players: Players, frost: Backdrop?, lift: Lift.OverHome?, seconds: FloatState) {
     val named = item.place == HomeItem.Place.Grid && hearth.prefs.appNames
     val text = hearth.prefs.homeText
     val menu = { dragging.showMenu(item) }
@@ -126,7 +129,11 @@ private fun Content(item: HomeItem, dragging: Dragging, hearth: HearthApp, playe
         }
         HomeItem.Kind.Better -> {
             val held = actions.holdToLift(item, onHold = hold).padding(4.dp)
-            if (item.key == HomeLayout.BetterWeather) WeatherWidget(hearth.weather, hearth.prefs.weatherUnit, hearth.prefs.weatherPictures, hearth.prefs.weatherEffect, (hearth.prefs.season as? Pick.Always)?.it, frost, seconds, onWeather, held)
+            val weather = WeatherWidgets.of(item.key)
+            // A weather widget's label is the place it's about. Without one it's the home one.
+            val where = if (weather == null) WeatherPlace.None else WeatherPlace.decode(item.label)?.takeIf { it != WeatherPlace.None } ?: hearth.weather.home.where
+            if (weather == WeatherWidgets.Now) WeatherWidget(hearth.weather, where, hearth.prefs.weatherUnit, hearth.prefs.weatherPictures, hearth.prefs.weatherEffect, (hearth.prefs.season as? Pick.Always)?.it, frost, seconds, held)
+            else if (weather != null) WeatherPane(weather, hearth.weather, where, hearth.prefs.weatherUnit, frost, held)
             else {
                 val kind = hearth.betters.find(item.key)
                 val player = kind?.takeIf { it.service != null }?.let { players.of(it.app) }

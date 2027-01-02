@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.util.AtomicFile
 import android.util.Log
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,8 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -33,113 +36,190 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
- * The weather, from Open-Meteo (open-meteo.com, CC BY 4.0). It only gets asked while something shows
- * the weather, and only hears about where within a kilometre or so. The last answer is kept, so
- * there's something to show right away and without a connection.
+ * The weather in all of the user's places, from Open-Meteo (open-meteo.com, CC BY 4.0). It only gets asked while something
+ * shows the weather, or for the notifications that are on, and only hears about where within a kilometre or so. The last
+ * answers are kept, so there's something to show right away and without a connection.
  */
 class WeatherStore(private val context: Context, private val scope: CoroutineScope, private val prefs: Prefs) {
     enum class Trouble { NoLocation, NoConnection }
-
-    /** The last one that was read. */
-    var weather by mutableStateOf<Weather?>(null)
-        private set
-    var trouble by mutableStateOf<Trouble?>(null)
-        private set
-    var loading by mutableStateOf(false)
-        private set
 
     /** The time, in seconds, moving on by itself while someone's watching. */
     var time by mutableLongStateOf(System.currentTimeMillis() / 1000)
         private set
 
-    private val file = AtomicFile(File(context.filesDir, "weather.json"))
-    private var asking: Job? = null
-    private var asked = 0L
+    private val folder = File(context.filesDir, "weather")
+    private val all = HashMap<String, PlaceWeather>()
+
+    init {
+        // There was only one place before 1.1.0.
+        if (prefs.weatherPlaces.isEmpty() && prefs.weatherPlace != WeatherPlace.None) prefs.weatherPlaces = listOf(prefs.weatherPlace)
+    }
+
+    /** The weather in [place], as it's known now. */
+    fun of(place: WeatherPlace): PlaceWeather = all.getOrPut(place.encode()) { PlaceWeather(place) }
+
+    /** The place that the homescreen shows. */
+    val home get() = of(prefs.weatherPlace)
+    val places: List<WeatherPlace> get() = prefs.weatherPlaces
+    val weather get() = home.weather
+    val trouble get() = home.trouble
+    val loading get() = home.loading
 
     val canLocate get() = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    init {
-        scope.launch {
-            val kept = withContext(Dispatchers.IO) {
-                runCatching {
-                    val o = JSONObject(String(file.readFully()))
-                    Weather.read(o.getJSONObject("answer"), Place(o.getString("name"), o.getDouble("latitude"), o.getDouble("longitude")), o.getLong("read"))
-                }.getOrNull()
-            }
-            if (weather == null && prefs.weatherPlace != WeatherPlace.None) {
-                val wanted = (prefs.weatherPlace as? WeatherPlace.At)?.place
-                weather = kept?.takeIf { !it.isStale(time) && (wanted == null || wanted == it.place) }
-            }
-        }
-    }
-
-    /** Keeps it up to date for as long as this runs. */
-    suspend fun watch() {
+    /** Keeps the home one up to date for as long as this runs, and what [others] there are to see. */
+    suspend fun watch(others: () -> Collection<WeatherPlace> = { emptyList() }) {
         while (true) {
             time = System.currentTimeMillis() / 1000
             refresh()
+            others().forEach { of(it).refresh() }
             delay(60_000)
         }
     }
 
-    /** Asks again if the last answer is getting old, or anyway with [force]. */
-    fun refresh(force: Boolean = false) {
-        if (prefs.weatherPlace == WeatherPlace.None) return
-        if (!force) {
-            val fresh = weather != null && trouble == null && time - weather!!.readAt in 0 until FreshFor
-            if (fresh || time - asked in 0 until RetryAfter || asking?.isActive == true) return
-        }
-        asked = time
-        asking?.cancel()
-        asking = scope.launch {
-            loading = true
-            try {
-                read()
-            } finally {
-                loading = false
-            }
-        }
-    }
+    fun refresh(force: Boolean = false) = home.refresh(force)
 
-    /** Somewhere else. Its weather replaces what's there. */
+    /** [place] is the home one from now on. */
     fun moveTo(place: WeatherPlace) {
+        add(place)
         prefs.weatherPlace = place
-        weather = null
-        trouble = null
-        asking?.cancel()
-        file.delete()
-        refresh(force = true)
+        refresh()
     }
 
-    private suspend fun read() {
-        val place = when (val wanted = prefs.weatherPlace) {
-            WeatherPlace.None -> return
-            is WeatherPlace.At -> wanted.place
-            WeatherPlace.Here -> locate() ?: weather?.place ?: run {
-                trouble = Trouble.NoLocation
-                return
+    fun add(place: WeatherPlace) {
+        if (place == WeatherPlace.None) return
+        if (place !in places) prefs.weatherPlaces = places + place
+        if (prefs.weatherPlace == WeatherPlace.None) prefs.weatherPlace = place
+    }
+
+    fun remove(place: WeatherPlace) {
+        prefs.weatherPlaces = places - place
+        prefs.weatherTold -= place.encode()
+        if (prefs.weatherPlace == place) prefs.weatherPlace = places.firstOrNull() ?: WeatherPlace.None
+        all.remove(place.encode())?.forget()
+    }
+
+    fun move(from: Int, to: Int) {
+        if (from !in places.indices || to !in places.indices) return
+        prefs.weatherPlaces = places.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /** The weather in one place. */
+    @Stable
+    inner class PlaceWeather internal constructor(val where: WeatherPlace) {
+        /** The last one that was read. */
+        var weather by mutableStateOf<Weather?>(null)
+            private set
+        var trouble by mutableStateOf<Trouble?>(null)
+            private set
+        var loading by mutableStateOf(false)
+            private set
+
+        private val file = AtomicFile(File(folder, where.encode().substringBeforeLast('|').replace('|', '_') + ".json"))
+        private var asking: Job? = null
+        private var asked = 0L
+        private val kept: Job? = if (where == WeatherPlace.None) null else scope.launch {
+            val old = withContext(Dispatchers.IO) {
+                runCatching {
+                    val o = JSONObject(String(file.readFully()))
+                    understand(o, Place(o.getString("name"), o.getDouble("latitude"), o.getDouble("longitude")), o.getLong("read"))
+                }.getOrNull()
+            }
+            if (weather == null) weather = old?.takeIf { !it.isStale(System.currentTimeMillis() / 1000) }
+        }
+
+        /** Short enough for a small space. */
+        val name: String get() = weather?.place?.name?.substringBefore(", ") ?: (where as? WeatherPlace.At)?.place?.name?.substringBefore(", ") ?: "Where you are"
+
+        private val fresh get() = weather.let { it != null && trouble == null && System.currentTimeMillis() / 1000 - it.readAt in 0 until FreshFor }
+
+        /** Asks again if the last answer is getting old, or anyway with [force]. */
+        fun refresh(force: Boolean = false) {
+            if (where == WeatherPlace.None) return
+            val now = System.currentTimeMillis() / 1000
+            if (!force && (fresh || now - asked in 0 until RetryAfter || asking?.isActive == true)) return
+            asked = now
+            asking?.cancel()
+            asking = scope.launch {
+                kept?.join()
+                // What was kept can still be new enough.
+                if (!force && fresh) return@launch
+                loading = true
+                try {
+                    read()
+                } finally {
+                    loading = false
+                }
             }
         }
-        val at = System.currentTimeMillis() / 1000
-        val answer = withContext(Dispatchers.IO) {
-            runCatching {
-                val json = JSONObject(get(forecastUrl(place)))
-                val read = Weather.read(json, place, at)
-                keep(JSONObject().put("name", place.name).put("latitude", place.latitude).put("longitude", place.longitude).put("read", at).put("answer", json))
-                read
+
+        /** The same, and waits for it. */
+        suspend fun refreshed(force: Boolean = false): Weather? {
+            refresh(force)
+            asking?.join()
+            return weather
+        }
+
+        private suspend fun read() {
+            val place = when (where) {
+                WeatherPlace.None -> return
+                is WeatherPlace.At -> where.place
+                WeatherPlace.Here -> locate(weather?.place) ?: weather?.place ?: run {
+                    trouble = Trouble.NoLocation
+                    return
+                }
+            }
+            val at = System.currentTimeMillis() / 1000
+            val answer = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    // Without these two there's still a forecast.
+                    val air = async { runCatching { JSONObject(get(airUrl(place))) }.getOrNull() }
+                    val alerts = async { if (inAmerica(place)) runCatching { JSONObject(get("https://api.weather.gov/alerts/active?point=${near(place.latitude)},${near(place.longitude)}")) }.getOrNull() else null }
+                    runCatching {
+                        val json = JSONObject().put("name", place.name).put("latitude", place.latitude).put("longitude", place.longitude).put("read", at)
+                            .put("answer", JSONObject(get(forecastUrl(place)))).put("air", air.await()).put("alerts", alerts.await())
+                        val read = understand(json, place, at)
+                        keep(json)
+                        read
+                    }
+                }
+            }
+            answer.onSuccess {
+                time = at
+                weather = it
+                trouble = null
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                // Not the address: that has where it is in it.
+                Log.w("Hearth", "The weather couldn't be read: ${it.javaClass.simpleName}")
+                trouble = Trouble.NoConnection
             }
         }
-        answer.onSuccess {
-            time = at
-            weather = it
-            trouble = null
-        }.onFailure {
-            if (it is kotlinx.coroutines.CancellationException) throw it
-            // Not the address: that has where it is in it.
-            Log.w("Hearth", "The weather couldn't be read: ${it.javaClass.simpleName}")
-            trouble = Trouble.NoConnection
+
+        private fun understand(o: JSONObject, place: Place, at: Long) =
+            Weather.read(o.getJSONObject("answer"), place, at, o.optJSONObject("air")?.let { Air.read(it, usesAmericanIndex()) }, o.optJSONObject("alerts")?.let(Alert::read).orEmpty())
+
+        private fun keep(json: JSONObject) {
+            folder.mkdirs()
+            val out = file.startWrite()
+            try {
+                out.write(json.toString().toByteArray())
+                file.finishWrite(out)
+            } catch (e: java.io.IOException) {
+                file.failWrite(out)
+            }
+        }
+
+        internal fun forget() {
+            asking?.cancel()
+            file.delete()
         }
     }
+
+    private fun usesAmericanIndex() = Locale.getDefault().country in setOf("US", "CA", "MX", "")
+
+    /** About where the National Weather Service knows things: the states, Alaska, Hawaii, Puerto Rico. */
+    private fun inAmerica(p: Place) = p.latitude in 13.0..72.0 && p.longitude in -180.0..-64.0
 
     /** Towns and cities called something like [name]. Null when there's no connection. */
     suspend fun search(name: String): List<Place>? = withContext(Dispatchers.IO) {
@@ -156,9 +236,12 @@ class WeatherStore(private val context: Context, private val scope: CoroutineSco
 
     private fun forecastUrl(p: Place) = "https://api.open-meteo.com/v1/forecast?latitude=${near(p.latitude)}&longitude=${near(p.longitude)}" +
         "&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_gusts_10m,precipitation" +
-        "&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,snow_depth,is_day" +
-        "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum" +
-        "&minutely_15=precipitation,weather_code&past_minutely_15=4&forecast_minutely_15=16&past_days=1&forecast_days=8&timezone=auto&timeformat=unixtime"
+        "&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,snow_depth,is_day,dew_point_2m,uv_index,cloud_cover,visibility,pressure_msl,wind_direction_10m" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant" +
+        "&minutely_15=precipitation,weather_code&past_minutely_15=4&forecast_minutely_15=16&past_days=1&forecast_days=10&timezone=auto&timeformat=unixtime"
+
+    private fun airUrl(p: Place) = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${near(p.latitude)}&longitude=${near(p.longitude)}" +
+        "&current=us_aqi,european_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto&timeformat=unixtime"
 
     /** Within a kilometre or so. The weather's the same, and nobody needs to know the street. */
     private fun near(degrees: Double) = String.format(Locale.ROOT, "%.2f", degrees)
@@ -176,19 +259,9 @@ class WeatherStore(private val context: Context, private val scope: CoroutineSco
         }
     }
 
-    private fun keep(json: JSONObject) {
-        val out = file.startWrite()
-        try {
-            out.write(json.toString().toByteArray())
-            file.finishWrite(out)
-        } catch (e: java.io.IOException) {
-            file.failWrite(out)
-        }
-    }
-
     /** About where the phone is. */
     @SuppressLint("MissingPermission") // canLocate looks. The TV app never asks for it.
-    private suspend fun locate(): Place? {
+    private suspend fun locate(known: Place?): Place? {
         if (!canLocate) return null
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
         val sources = listOfNotNull(
@@ -198,7 +271,6 @@ class WeatherStore(private val context: Context, private val scope: CoroutineSco
         val found = if (last != null && System.currentTimeMillis() - last.time < 30 * 60_000) last
         else sources.firstNotNullOfOrNull { source -> withTimeoutOrNull(12_000) { ask(manager, source) } } ?: last
         found ?: return null
-        val known = weather?.place
         // Still about the same place, so it still has the same name.
         if (known != null && near(known.latitude) == near(found.latitude) && near(known.longitude) == near(found.longitude)) return known
         return Place(nameOf(found), found.latitude, found.longitude)

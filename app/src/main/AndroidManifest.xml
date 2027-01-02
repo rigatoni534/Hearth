@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- To update itself, once the user allows that in Android's settings. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -83,6 +85,31 @@
             android:exported="false"
             android:label="Hearth settings"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+
+        <!-- The weather, as an app of its own in the tray and among the recent ones. -->
+        <activity
+            android:name=".weather.WeatherActivity"
+            android:exported="true"
+            android:label="Weather"
+            android:icon="@mipmap/ic_weather"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.weather"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Its notifications, while any are on. -->
+        <service
+            android:name=".weather.WeatherJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+        <receiver
+            android:name=".weather.WeatherAlarm"
+            android:exported="false" />
 
         <!-- Better Widgets: where other apps ask whether the user allows them, and to have a widget added. -->
         <provider

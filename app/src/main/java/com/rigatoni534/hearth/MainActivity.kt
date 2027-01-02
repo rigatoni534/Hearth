@@ -94,8 +94,6 @@ class MainActivity : ComponentActivity() {
             ShowWallpapers -> panel = Panel.Wallpapers
             ShowWidgets -> panel = Panel.AddWidget
             ShowPages -> panel = Panel.Pages
-            ShowWeather -> panel = Panel.Forecast()
-            ShowWeatherPlace -> panel = Panel.Forecast(picking = true)
         }
     }
 
@@ -111,7 +109,5 @@ class MainActivity : ComponentActivity() {
         const val ShowWallpapers = "wallpapers"
         const val ShowWidgets = "widgets"
         const val ShowPages = "pages"
-        const val ShowWeather = "weather"
-        const val ShowWeatherPlace = "weather_place"
     }
 }

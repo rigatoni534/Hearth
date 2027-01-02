@@ -2,6 +2,11 @@
 
 package com.rigatoni534.hearth.panels
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.pm.LauncherActivityInfo
@@ -66,9 +71,9 @@ import com.rigatoni534.hearth.home.IconImage
 import com.rigatoni534.hearth.home.holdToLift
 import com.rigatoni534.hearth.ui.Choices
 import com.rigatoni534.hearth.ui.SmallIcon
-import com.rigatoni534.hearth.home.HomeLayout
 import com.rigatoni534.hearth.weather.Sky
 import com.rigatoni534.hearth.weather.WeatherIcon
+import com.rigatoni534.hearth.weather.WeatherWidgets
 import com.rigatoni534.hearth.widgets.Adding
 import com.rigatoni534.hearth.widgets.WidgetPreview
 import kotlinx.coroutines.Dispatchers
@@ -102,6 +107,7 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
     val here = picked ?: profiles.firstOrNull()
     val offers by produceState<List<Offer>?>(null, here, hearth.apps.apps) { value = here?.let { offersOf(hearth, it) } }
     var open by remember(here) { mutableStateOf<String?>(null) }
+    var place by remember { mutableStateOf(hearth.weather.home.where) }
     val add = { adding: Adding -> onAdd(adding); close() }
     val lift = { adding: Adding -> onHold(adding); close() }
 
@@ -116,15 +122,31 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
         if (here == profiles.firstOrNull()) {
             val kinds = hearth.betters.apps.flatMap { it.widgets }.filter { hearth.betters.access(it.app) != Betters.Access.Blocked }
             item { Heading("Better Widgets") }
-            item {
-                val now = hearth.weather.weather?.at(hearth.weather.time)
-                BetterRow(Adding.Better(HomeLayout.BetterWeather), "Weather", null, "How it is outside and what's coming, in a picture that changes with the season.", groupShape(0, kinds.size + 1), add, lift) {
-                    WeatherIcon(now?.sky ?: Sky.FewClouds, now?.day ?: true, Modifier.size(52.dp))
+            val weathers = WeatherWidgets.entries
+            val places = hearth.weather.places
+            // With more than one place, they're added for the one that's picked here.
+            if (places.size > 1) item(key = "places") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
+                    for (one in places) FilterChip(one == place, { place = one }, { Text(hearth.weather.of(one).name) }, leadingIcon = if (one == hearth.weather.home.where) ({ SmallIcon(R.drawable.ms_home) }) else null)
+                }
+            }
+            itemsIndexed(weathers, key = { _, kind -> kind.key }) { i, kind ->
+                val now = hearth.weather.of(place).weather?.at(hearth.weather.time)
+                // The home one's widgets follow along when another place becomes that.
+                val label = if (place == hearth.weather.home.where || kind == WeatherWidgets.Places) "" else place.encode()
+                BetterRow(Adding.Better(kind.key, label), kind.label, null, kind.about, groupShape(i, kinds.size + weathers.size), add, lift) {
+                    when (kind) {
+                        WeatherWidgets.Now -> WeatherIcon(now?.sky ?: Sky.FewClouds, now?.day ?: true, Modifier.size(52.dp))
+                        WeatherWidgets.Hours -> WeatherSign(R.drawable.ic_timer)
+                        WeatherWidgets.Days -> WeatherSign(R.drawable.ic_list)
+                        WeatherWidgets.Sun -> WeatherSign(R.drawable.ic_sunrise)
+                        WeatherWidgets.Places -> WeatherSign(R.drawable.ic_place)
+                    }
                 }
             }
             itemsIndexed(kinds, key = { _, kind -> "better:${kind.key}" }) { i, kind ->
                 // Hearth asks first when it's the app's first one, so then it can't be carried straight away.
-                BetterRow(Adding.Better(kind.key), kind.label, kind.appLabel.takeIf { it != kind.label }, kind.about, groupShape(i + 1, kinds.size + 1), add, if (hearth.betters.allowed(kind.app)) lift else add) {
+                BetterRow(Adding.Better(kind.key), kind.label, kind.appLabel.takeIf { it != kind.label }, kind.about, groupShape(i + weathers.size, kinds.size + weathers.size), add, if (hearth.betters.allowed(kind.app)) lift else add) {
                     BetterIcon(kind, 52.dp)
                 }
             }
@@ -141,6 +163,9 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
 @Composable
 private fun Heading(text: String) =
     Text(text, Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmallEmphasized)
+
+@Composable
+private fun WeatherSign(icon: Int) = Icon(painterResource(icon), null, Modifier.size(36.dp), MaterialTheme.colorScheme.onPrimaryContainer)
 
 /** One of the Better Widgets, with its [picture]. */
 @Composable

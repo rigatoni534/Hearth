@@ -142,7 +142,7 @@ abstract class Screens(private val tag: String) {
         put(app.apps, "Apps", entries.sortedBy { it.label })
         put(app.apps, "ByKey", entries.associateBy { it.key })
         redraw()
-        put(app.weather, "Weather", fakeWeather(Sky.Rain, 15))
+        put(app.weather.home, "Weather", fakeWeather(Sky.Rain, 15))
         put(app.weather, "Time", LocalDateTime.of(2026, 12, 29, 15, 0).toEpochSecond(ZoneOffset.UTC))
         layout.items.toList().forEach { layout.remove(it.id) }
         layout.place(layout.spotFor(layout.better(HomeLayout.BetterWeather), HomeItem.Place.Grid, 0, 0)!!)

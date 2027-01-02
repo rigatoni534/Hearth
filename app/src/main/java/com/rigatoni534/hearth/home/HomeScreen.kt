@@ -112,7 +112,8 @@ import com.rigatoni534.hearth.ui.isTablet
 import com.rigatoni534.hearth.ui.rememberFrost
 import com.rigatoni534.hearth.update.UpdateCard
 import com.rigatoni534.hearth.weather.Effects
-import com.rigatoni534.hearth.weather.Forecast
+import com.rigatoni534.hearth.weather.WeatherPlace
+import com.rigatoni534.hearth.weather.WeatherWidgets
 import com.rigatoni534.hearth.weather.Season
 import com.rigatoni534.hearth.weather.Sky
 import com.rigatoni534.hearth.weather.WeatherHaptics
@@ -136,8 +137,6 @@ sealed interface Panel {
     /** How the app of [key] looks. */
     data class Customize(val key: String) : Panel
 
-    /** The weather, or with [picking] where it's from. */
-    data class Forecast(val picking: Boolean = false) : Panel
 }
 
 /** [homePresses] goes up when the home button is pressed while Hearth is already in front. */
@@ -219,10 +218,11 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
     val weather = hearth.weather
     val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
     val weatherWidget = layout.items.any { it.kind == HomeItem.Kind.Better && it.key == HomeLayout.BetterWeather }
-    val showsWeather = prefs.weatherEverywhere || panel is Panel.Forecast || weatherWidget
-    LaunchedEffect(showsWeather, resumed) { if (showsWeather && resumed) weather.watch() }
-    // What's under the forecast rests: it has the same weather, in front.
-    val moving = resumed && panel !is Panel.Forecast
+    val weathers = layout.items.filter { it.kind == HomeItem.Kind.Better && WeatherWidgets.of(it.key) != null }
+    val showsWeather = prefs.weatherEverywhere || weathers.isNotEmpty()
+    LaunchedEffect(showsWeather, weathers, resumed) {
+        if (showsWeather && resumed) weather.watch { if (weathers.any { it.key == WeatherWidgets.Places.key }) weather.places else weathers.mapNotNull { WeatherPlace.decode(it.label).takeIf { p -> p != WeatherPlace.None } } }
+    }
     val outside = if (prefs.weatherEverywhere) rememberOutside(weather, prefs.weatherEffect, (prefs.season as? Pick.Always)?.it) else null
     // The same time for the widget and all around it, so there's one lightning, and one thunder.
     val shownSky = outside?.sky ?: weather.weather?.takeIf { weatherWidget }?.let { prefs.weatherEffect ?: it.at(weather.time).sky }
@@ -231,15 +231,15 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
     val country = LocalConfiguration.current.locales[0].country
     val holiday = prefs.holiday.or { Holiday.on(today, country) }
     val season = prefs.season.or { Season.at(today, weather.weather?.place?.latitude ?: 45.0) }
-    val seconds = rememberSeconds(moving && (shownSky != null || holiday != null))
+    val seconds = rememberSeconds(resumed && (shownSky != null || holiday != null))
     val onShapes = remember(seconds) { ShapeWeather(seconds) }
     onShapes.fx = outside.takeIf { prefs.weatherShapes }
     onShapes.holiday = holiday
     PhoneMotion(onShapes, resumed && onShapes.wantsSensors)
-    LaunchedEffect(moving) { if (!moving) onShapes.leave() }
+    LaunchedEffect(resumed) { if (!resumed) onShapes.leave() }
     val feel = remember { Feel(context) }
     // Not while something else has the attention.
-    val feels = moving && panel == null && !tray.wanted && dragging.lift == null
+    val feels = resumed && panel == null && !tray.wanted && dragging.lift == null
     WeatherHaptics(feel, shownSky, seconds, prefs.weatherHaptics && feels)
     WeatherSounds(shownSky, seconds, prefs.weatherSounds && resumed, prefs.weatherVolume)
 
@@ -355,7 +355,7 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
             Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(dockLeft, dockTop).size(dockWidth, DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
             SearchBar(hearth.searchWidget, apps, frost, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(side, searchTop).width(searchWidth))
             if (pages.count > 1) PageDots(pages, Modifier.align(Alignment.TopCenter).offset(y = dockTop - DotsHeight + (DotsHeight - 8.dp) / 2))
-            CompositionLocalProvider(LocalUnderIcons provides frost) { HomeItems(dragging, pages, players, frost, seconds, { onPanel(Panel.Forecast()) }) }
+            CompositionLocalProvider(LocalUnderIcons provides frost) { HomeItems(dragging, pages, players, frost, seconds) }
             AnimatedVisibility(
                 visible = !role.held,
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).padding(horizontal = 16.dp).padding(bottom = height - dockTop + DotsHeight),
@@ -389,7 +389,6 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Pane
             Panel.Pages -> PagesSheet(pages, frost) { onPanel(null) }
             Panel.AddWidget -> AddWidget(frost, onAdd = { adding -> activity?.let { hearth.widgets.add(it, adding) } }, onHold = dragging::liftNew) { onPanel(null) }
             is Panel.Customize -> CompositionLocalProvider(LocalUnderIcons provides frost) { Customize(panel.key, frost) { onPanel(null) } }
-            is Panel.Forecast -> Forecast(weather, prefs.weatherPlace, prefs.weatherUnit, frost, panel.picking) { onPanel(null) }
             null -> Unit
         }
         hearth.betters.question?.let { asked ->

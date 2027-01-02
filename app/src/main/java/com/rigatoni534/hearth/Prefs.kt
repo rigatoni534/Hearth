@@ -74,6 +74,21 @@ class Prefs(context: Context) {
     var glassRainbow by flag("glass_rainbow", false)
 
     var weatherPlace by saved<WeatherPlace>("weather_place", WeatherPlace.None, WeatherPlace::encode, WeatherPlace::decode)
+
+    /** All of them, in the user's order. The one above is the home one. */
+    var weatherPlaces by saved<List<WeatherPlace>>("weather_places", emptyList(), { all -> all.joinToString("\n") { it.encode() } }) { text -> text.split('\n').filter { it.isNotEmpty() }.mapNotNull(WeatherPlace::decode) }
+
+    /** What the weather's notifications are about. All off until they're asked for. */
+    var tellMorning by flag("tell_morning", false)
+    var tellRain by flag("tell_rain", false)
+    var tellAlerts by flag("tell_alerts", false)
+    var tellChanges by flag("tell_changes", false)
+
+    /** When the morning one comes, in minutes after midnight. */
+    var tellAt by saved("tell_at", 7 * 60, { it.toString() }) { it.toIntOrNull()?.coerceIn(0, 24 * 60 - 1) }
+
+    /** The places they're about. None is just the home one. */
+    var weatherTold by saved("weather_told", emptySet<String>(), { it.joinToString("\n") }) { text -> text.split('\n').filter { it.isNotEmpty() }.toSet() }
     var weatherUnit by saved("weather_unit", TempUnit.Auto, { it.name }) { name -> TempUnit.entries.firstOrNull { it.name == name } }
 
     /** The picture behind the weather widget. Without it, it's the same glass as the PastaPlayer one. */

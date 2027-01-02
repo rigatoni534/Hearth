@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.rigatoni534.hearth.MainActivity
 import com.rigatoni534.hearth.Prefs
 import com.rigatoni534.hearth.better.Betters
 import com.rigatoni534.hearth.home.HomeLayout
@@ -113,7 +114,8 @@ class AppStore(
         }
     }
 
-    fun isHearth(app: AppEntry) = app.component.packageName == context.packageName
+    /** The homescreen itself. In the tray it stands for its settings. */
+    fun isHearth(app: AppEntry) = app.component.packageName == context.packageName && app.component.className == MainActivity::class.java.name
 
     /** Android's page about the app of [key]. */
     fun openInfo(key: String) {
@@ -123,6 +125,8 @@ class AppStore(
 
     /** Whether it's one the user can take off the phone, and not a part of Android. */
     fun canUninstall(app: AppEntry): Boolean = runCatching {
+        // Hearth's weather comes and goes with Hearth.
+        if (app.component.packageName == context.packageName && !isHearth(app)) return false
         launcher.getApplicationInfo(app.component.packageName, 0, app.user).flags and ApplicationInfo.FLAG_SYSTEM == 0
     }.getOrDefault(false)
 

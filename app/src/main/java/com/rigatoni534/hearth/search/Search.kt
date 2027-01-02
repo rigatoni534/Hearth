@@ -33,6 +33,7 @@ import com.rigatoni534.hearth.apps.IconEntry
 import com.rigatoni534.hearth.home.currentBrowser
 import com.rigatoni534.hearth.settings.Part
 import com.rigatoni534.hearth.settings.SettingsActivity
+import com.rigatoni534.hearth.weather.WeatherActivity
 import com.rigatoni534.hearth.weather.degrees
 import java.net.HttpURLConnection
 import java.net.URL
@@ -97,7 +98,7 @@ class Search(private val hearth: HearthApp) {
         if (low.length >= 3 && Torch.any { it.startsWith(low) } && hasFlash()) all += Find("torch", if (torch) "Turn the flashlight off" else "Turn the flashlight on", null, R.drawable.ic_flashlight) { flip() }
         if (low.length >= 4 && ("weather".startsWith(low) || "forecast".startsWith(low))) hearth.weather.weather?.let { w ->
             val now = w.at(hearth.weather.time)
-            all += Find("weather", "${prefs.weatherUnit.degrees(now.temp)} and ${now.sky.label.lowercase()}", w.place.name, R.drawable.ic_sun) { it.startActivity(Intent(it, com.rigatoni534.hearth.MainActivity::class.java).putExtra(com.rigatoni534.hearth.MainActivity.Show, com.rigatoni534.hearth.MainActivity.ShowWeather)) }
+            all += Find("weather", "${prefs.weatherUnit.degrees(now.temp)} and ${now.sky.label.lowercase()}", w.place.name, R.drawable.ic_sun) { it.startActivity(WeatherActivity.intent(it)) }
         }
         return all.takeIf { it.isNotEmpty() }?.let { Finds(Finds.Kind.Do, it) }
     }

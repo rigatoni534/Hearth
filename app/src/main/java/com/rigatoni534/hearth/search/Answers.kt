@@ -35,7 +35,7 @@ internal fun sum(q: String, locale: Locale = Locale.getDefault()): Double? {
         .replace(Regex("\\bdivided by\\b|\\bover\\b"), "/").replace(Regex("%\\s*of\\b"), "%*").replace(Regex("\\bmod\\b"), "#")
     // Commas are either for thousands or for what's after the point.
     text = if (commas) text.replace(Regex("(?<=\\d)\\.(?=\\d{3}(\\D|$))"), "").replace(',', '.') else text.replace(Regex("(?<=\\d),(?=\\d{3}(\\D|$))"), "")
-    if (text.none { it in "+-*/^%!#(" } || text.none { it.isDigit() } && "pi" !in text) return null
+    if (text.none { it in "+-*/^%!#(" } && !Regex("^(sqrt|root|cbrt|abs|ln|log|a?sin|a?cos|a?tan) ?[\\d.]+$").matches(text) || text.none { it.isDigit() } && "pi" !in text) return null
     val sum = Sum(text)
     return runCatching { sum.all() }.getOrNull()?.takeIf { it.isFinite() && sum.did }
 }

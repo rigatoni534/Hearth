@@ -11,6 +11,7 @@ import com.rigatoni534.hearth.BuildConfig
 import com.rigatoni534.hearth.better.Protocol
 import com.rigatoni534.hearth.apps.AppStore
 import com.rigatoni534.hearth.ui.isTablet
+import com.rigatoni534.hearth.weather.WeatherWidgets
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -273,12 +274,12 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
         save()
     }
 
-    /** A new one of Hearth's own widgets: [BetterWeather]. */
+    /** A new one of Hearth's own widgets (see WeatherWidgets). */
     fun better(which: String = BetterWeather) = HomeItem(
         newId(), HomeItem.Kind.Better, key = which,
         // The whole width of a phone. That's too much on a tablet.
-        w = if (size.columns >= 8) size.columns / 2 else size.columns,
-        h = (size.rows / 3f).roundToInt(),
+        w = (if (size.columns >= 8) size.columns / 2 else size.columns).let { if (WeatherWidgets.of(which)?.wide != false) it else (it + 1) / 2 },
+        h = (size.rows * (WeatherWidgets.of(which)?.tall ?: 4) / 12f).roundToInt().coerceAtLeast(1),
     )
 
     /** Back to how it was the first time. */

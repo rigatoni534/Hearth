@@ -37,7 +37,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -46,7 +50,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
-import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.ui.frosted
 import com.rigatoni534.hearth.ui.pressSquish
 import com.rigatoni534.hearth.ui.pressedCorner
@@ -56,31 +59,35 @@ import java.util.Locale
 /**
  * The weather on the homescreen: how warm it is and what's about to change, in front of a picture of
  * the season with the weather in it, or without [pictures] on glass, like PastaPlayer's. [effect] takes the place of
- * the real weather in the picture. It shows more the bigger it is. Tap it for the whole forecast.
+ * the real weather in the picture. It shows more the bigger it is. Tap it for the weather app.
  */
 @Composable
-fun WeatherWidget(store: WeatherStore, unit: TempUnit, pictures: Boolean, effect: Sky?, season: Season?, frost: Backdrop?, seconds: FloatState, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun WeatherWidget(store: WeatherStore, where: WeatherPlace, unit: TempUnit, pictures: Boolean, effect: Sky?, season: Season?, frost: Backdrop?, seconds: FloatState, modifier: Modifier = Modifier) {
     val press = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(pressedCorner(press, 28.dp, 40.dp))
-    val weather = store.weather
+    val at = store.of(where)
+    val weather = at.weather
+    val view = LocalView.current
+    val bounds = remember { arrayOf(Rect.Zero) }
     BoxWithConstraints(
         modifier
             .fillMaxSize()
+            .onGloballyPositioned { bounds[0] = it.boundsInRoot() }
             .pressSquish(press, 0.98f)
             .then(if (weather == null || !pictures) Modifier.frosted(frost, shape, MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier)
             .clip(shape)
-            .clickable(press, LocalIndication.current, role = Role.Button, onClick = onOpen),
+            .clickable(press, LocalIndication.current, role = Role.Button) { WeatherActivity.open(view, bounds[0], where) },
         contentAlignment = Alignment.Center,
     ) {
-        if (weather == null) NoWeather(store, maxWidth, maxHeight)
-        else WeatherFace(weather, store.time, unit, pictures, effect, season, seconds, maxWidth, maxHeight)
+        if (weather == null) NoWeather(at, maxWidth, maxHeight)
+        else WeatherFace(weather, store.time, unit, pictures, effect, season, seconds, maxWidth, maxHeight, at.name.takeIf { where != store.home.where })
     }
 }
 
 @Composable
-private fun NoWeather(store: WeatherStore, w: Dp, h: Dp) {
+private fun NoWeather(store: WeatherStore.PlaceWeather, w: Dp, h: Dp) {
     val small = w < 130.dp || h < 80.dp
-    val waiting = store.trouble == null && LocalContext.current.hearth.prefs.weatherPlace != WeatherPlace.None
+    val waiting = store.trouble == null && store.where != WeatherPlace.None
     val text = when {
         waiting -> null
         store.trouble == WeatherStore.Trouble.NoConnection -> "No connection"
@@ -95,7 +102,7 @@ private fun NoWeather(store: WeatherStore, w: Dp, h: Dp) {
 
 /** What's in the widget when it's [w] by [h]. */
 @Composable
-internal fun WeatherFace(weather: Weather, time: Long, unit: TempUnit, pictures: Boolean, effect: Sky?, season: Season?, seconds: FloatState, w: Dp, h: Dp) {
+internal fun WeatherFace(weather: Weather, time: Long, unit: TempUnit, pictures: Boolean, effect: Sky?, season: Season?, seconds: FloatState, w: Dp, h: Dp, name: String? = null) {
     val clock24 = DateFormat.is24HourFormat(LocalContext.current)
     val now = remember(weather, time) { weather.at(time) }
     val scene = remember(weather, time, effect, season) { sceneFor(weather, time, effect, season) }
@@ -147,6 +154,7 @@ internal fun WeatherFace(weather: Weather, time: Long, unit: TempUnit, pictures:
                 Line(unit.degrees(now.temp), if (large) type.displayLargeEmphasized else type.displayMediumEmphasized)
                 icon(if (large) 60.dp else 52.dp)
             }
+            if (name != null) Line(name, type.labelLargeEmphasized, Modifier.width(w * 0.62f))
             // Next to what's on the right, not over it.
             Line(overview, if (w < 320.dp) type.titleMediumEmphasized else type.titleLargeEmphasized, Modifier.width(w * 0.62f), lines = 2)
             if (range != null && h >= 150.dp) Line("$range  ·  Feels ${unit.degrees(now.feels)}", type.bodyMediumEmphasized, Modifier.padding(top = 2.dp))

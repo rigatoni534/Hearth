@@ -12,6 +12,7 @@ import com.rigatoni534.hearth.home.HomeLayout
 import com.rigatoni534.hearth.home.SearchWidget
 import com.rigatoni534.hearth.search.Search
 import com.rigatoni534.hearth.update.Updates
+import com.rigatoni534.hearth.weather.WeatherNews
 import com.rigatoni534.hearth.weather.WeatherStore
 import com.rigatoni534.hearth.widgets.Widgets
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +34,14 @@ class HearthApp : Application() {
     val search by lazy { Search(this) }
     val picks by lazy { DockPicks(this, apps, layout, usage, prefs, looks) }
     val weather by lazy { WeatherStore(this, scope, prefs) }
+    val weatherNews by lazy { WeatherNews(this) }
     val updates by lazy { Updates(this, scope, prefs) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Android forgets these when the phone restarts.
+        if (!BuildConfig.TV && weatherNews.wanted.isNotEmpty()) weatherNews.plan()
+    }
 }
 
 val Context.hearth get() = applicationContext as HearthApp
