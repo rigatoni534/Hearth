@@ -286,7 +286,7 @@ class Betters(private val context: Context, private val scope: CoroutineScope, p
         /** As wide as the homescreen. */
         const val Whole = 99
         const val Asked = "better_asked"
-        private const val Moved = "#moved"
+        private const val Moved = "#kept"
 
         /** The TV has a homescreen of its own. */
         private val homescreen = if (BuildConfig.TV) "com.rigatoni534.hearth.tv.TvActivity" else "com.rigatoni534.hearth.MainActivity"
