@@ -122,7 +122,7 @@ internal fun Modifier.remote(source: MutableInteractionSource, role: Role = Role
         .onFocusChanged { if (it.isFocused) sounds.reached() }
         .focusable(interactionSource = source)
         .pointerInput(Unit) { detectTapGestures(onLongPress = { hold?.invoke() }, onTap = { click() }) }
-        .semantics {
+        .semantics(mergeDescendants = true) {
             this.role = role
             onClick { click(); true }
             if (onHold != null) onLongClick { hold?.invoke(); true }

@@ -347,8 +347,8 @@ private fun Favorites(onEdit: () -> Unit) {
                     },
                 ) { if (moving != null) moving = null else context.open(app) }
             }
-            // Not before the apps are there: the row would stay at this one, at its end.
-            if (tv.apps != null) item(key = "+") {
+            // Not before the apps are there: the row would stay at this one, at its end. The same goes for the first ones that get picked.
+            if (tv.apps != null) item(key = if (apps.isEmpty()) "first" else "+") {
                 Reachable(onEdit, Modifier.width(if (apps.isEmpty()) 320.dp else if (tv.square) 84.dp else 104.dp).height(84.dp).onFocusChanged { if (it.isFocused) reached = apps.size }, color = scheme.surfaceContainerHighest) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(if (apps.isEmpty()) R.drawable.ic_star else R.drawable.ic_add), "Pick favorites", Modifier.size(30.dp), scheme.primary)

@@ -115,7 +115,7 @@ class TvScreensTest {
     }
 
     /** The one in front: what opens is a window of its own. */
-    private fun front(): SemanticsNodeInteraction = rule.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().lastIndex] }
+    private fun front(): SemanticsNodeInteraction = rule.onAllNodes(isRoot()).let { all -> all[all.fetchSemanticsNodes().let { nodes -> nodes.indexOf(nodes.maxBy { it.id }) }] }
 
     private fun save(name: String) {
         val folder = File(System.getProperty("screens") ?: return).apply { mkdirs() }
@@ -152,8 +152,8 @@ class TvScreensTest {
             TvHome(remember { Players(app, scope) }, presses)
         }
         val names = listOf("YouTube", "Netflix", "PastaPlayer", "Prime Video", "Disney+", "Spotify", "Plex", "Twitch", "VLC", "Tubi", "Play Store", "Steam Link", "Roblox", "Photos", "News", "Kodi", "Max", "Hulu", "Peacock", "Files")
-        put(tv, "Apps", names.mapIndexed { i, name -> TvApp("p.$i", name, Intent(), if (i % 5 == 4) null else picture(name, i, 320, 180).asImageBitmap(), picture(name.take(1), i, 192, 192).asImageBitmap(), IconForm.Sharp, 0f, 0) })
         put(tv, "Favorites", (0..7).map { "p.$it" })
+        put(tv, "Apps", names.mapIndexed { i, name -> TvApp("p.$i", name, Intent(), if (i % 5 == 4) null else picture(name, i, 320, 180).asImageBitmap(), picture(name.take(1), i, 192, 192).asImageBitmap(), IconForm.Sharp, 0f, 0) })
         weather()
         go(1500)
     }

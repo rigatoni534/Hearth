@@ -58,7 +58,7 @@ internal fun menuSound(sound: MenuSound, what: Heard): ShortArray {
         MenuSound.Glass -> when (what) {
             Heard.Move -> bar(1318.5, 0.22, 0.05)
             Heard.Pick -> bar(1318.5, 0.2, 0.08) + bar(1975.5, 0.22, 0.14, 0.05)
-            Heard.Hold -> bar(988.0, 0.2, 0.1) + bar(1318.5, 0.2, 0.1, 0.05) + bar(1975.5, 0.2, 0.16, 0.1)
+            Heard.Hold -> bar(988.0, 0.2, 0.1) + bar(1318.5, 0.2, 0.1, 0.05) + bar(1975.5, 0.2, 0.13, 0.1)
             Heard.Back -> bar(1318.5, 0.2, 0.08) + bar(988.0, 0.22, 0.12, 0.05)
         }
         MenuSound.Click -> {
