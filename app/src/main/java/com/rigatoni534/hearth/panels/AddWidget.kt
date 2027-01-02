@@ -122,32 +122,37 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
         if (here == profiles.firstOrNull()) {
             val kinds = hearth.betters.apps.flatMap { it.widgets }.filter { hearth.betters.access(it.app) != Betters.Access.Blocked }
             item { Heading("Better Widgets") }
-            val weathers = WeatherWidgets.entries
-            val places = hearth.weather.places
-            // With more than one place, they're added for the one that's picked here.
-            if (places.size > 1) item(key = "places") {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
-                    for (one in places) FilterChip(one == place, { place = one }, { Text(hearth.weather.of(one).name) }, leadingIcon = if (one == hearth.weather.home.where) ({ SmallIcon(R.drawable.ms_home) }) else null)
-                }
-            }
-            itemsIndexed(weathers, key = { _, kind -> kind.key }) { i, kind ->
+            val byApp = kinds.groupBy { it.app }.values.toList()
+            item(key = "better:weather") {
                 val now = hearth.weather.of(place).weather?.at(hearth.weather.time)
-                // The home one's widgets follow along when another place becomes that.
-                val label = if (place == hearth.weather.home.where || kind == WeatherWidgets.Places) "" else place.encode()
-                BetterRow(Adding.Better(kind.key, label), kind.label, null, kind.about, groupShape(i, kinds.size + weathers.size), add, lift) {
-                    when (kind) {
-                        WeatherWidgets.Now -> WeatherIcon(now?.sky ?: Sky.FewClouds, now?.day ?: true, Modifier.size(52.dp))
-                        WeatherWidgets.Hours -> WeatherSign(R.drawable.ic_timer)
-                        WeatherWidgets.Days -> WeatherSign(R.drawable.ic_list)
-                        WeatherWidgets.Sun -> WeatherSign(R.drawable.ic_sunrise)
-                        WeatherWidgets.Places -> WeatherSign(R.drawable.ic_place)
+                val places = hearth.weather.places
+                BetterApp("Weather", "Hearth", WeatherWidgets.entries.size, open == "better:weather", { open = if (open == "better:weather") null else "better:weather" }, groupShape(0, byApp.size + 1), { WeatherIcon(now?.sky ?: Sky.FewClouds, now?.day ?: true, Modifier.size(44.dp)) }) {
+                    // With more than one place, they're added for the one that's picked here.
+                    if (places.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                        for (one in places) FilterChip(one == place, { place = one }, { Text(hearth.weather.of(one).name) }, leadingIcon = if (one == hearth.weather.home.where) ({ SmallIcon(R.drawable.ms_home) }) else null)
+                    }
+                    for (kind in WeatherWidgets.entries) {
+                        // The home one's widgets follow along when another place becomes that.
+                        val label = if (place == hearth.weather.home.where || kind == WeatherWidgets.Places) "" else place.encode()
+                        BetterRow(Adding.Better(kind.key, label), kind.label, kind.about, add, lift) {
+                            when (kind) {
+                                WeatherWidgets.Now -> WeatherIcon(now?.sky ?: Sky.FewClouds, now?.day ?: true, Modifier.size(40.dp))
+                                WeatherWidgets.Hours -> WeatherSign(R.drawable.ic_timer)
+                                WeatherWidgets.Days -> WeatherSign(R.drawable.ic_list)
+                                WeatherWidgets.Sun -> WeatherSign(R.drawable.ic_sunrise)
+                                WeatherWidgets.Places -> WeatherSign(R.drawable.ic_place)
+                            }
+                        }
                     }
                 }
             }
-            itemsIndexed(kinds, key = { _, kind -> "better:${kind.key}" }) { i, kind ->
-                // Hearth asks first when it's the app's first one, so then it can't be carried straight away.
-                BetterRow(Adding.Better(kind.key), kind.label, kind.appLabel.takeIf { it != kind.label }, kind.about, groupShape(i + weathers.size, kinds.size + weathers.size), add, if (hearth.betters.allowed(kind.app)) lift else add) {
-                    BetterIcon(kind, 52.dp)
+            itemsIndexed(byApp, key = { _, all -> "better:${all[0].app}" }) { i, all ->
+                val app = all[0].app
+                val id = "better:$app"
+                val entry = hearth.apps.apps.firstOrNull { it.component.packageName == app }
+                BetterApp(all[0].appLabel, null, all.size, open == id, { open = if (open == id) null else id }, groupShape(i + 1, byApp.size + 1), { if (entry != null) IconImage(entry, size = 40.dp) else BetterIcon(all[0], 40.dp) }) {
+                    // Hearth asks first when it's the app's first one, so then it can't be carried straight away.
+                    for (kind in all) BetterRow(Adding.Better(kind.key), if (kind.service != null) "What's playing" else kind.label, kind.about, add, if (hearth.betters.allowed(app)) lift else add) { BetterIcon(kind, 40.dp) }
                 }
             }
         }
@@ -165,22 +170,52 @@ private fun Heading(text: String) =
     Text(text, Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmallEmphasized)
 
 @Composable
-private fun WeatherSign(icon: Int) = Icon(painterResource(icon), null, Modifier.size(36.dp), MaterialTheme.colorScheme.onPrimaryContainer)
+private fun WeatherSign(icon: Int) = Icon(painterResource(icon), null, Modifier.size(28.dp), MaterialTheme.colorScheme.primary)
 
-/** One of the Better Widgets, with its [picture]. */
+/** An app with Better Widgets: its icon and name, and the widgets it has come out from under it. */
 @Composable
-private fun BetterRow(adding: Adding, name: String, app: String?, about: String, shape: RoundedCornerShape, add: (Adding) -> Unit, lift: (Adding) -> Unit, picture: @Composable () -> Unit) {
-    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+private fun BetterApp(name: String, from: String?, count: Int, open: Boolean, onOpen: () -> Unit, shape: RoundedCornerShape, icon: @Composable () -> Unit, widgets: @Composable () -> Unit) {
+    val motion = MaterialTheme.motionScheme
+    Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f))) {
+        OfferHead(name, listOfNotNull(from?.let { "Part of $it" }, if (count == 1) "1 widget" else "$count widgets").joinToString(" · "), open, onOpen, icon)
+        AnimatedVisibility(open, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()), exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) { widgets() }
+        }
+    }
+}
+
+/** One of an app's Better Widgets, with its [picture]. */
+@Composable
+private fun BetterRow(adding: Adding, name: String, about: String, add: (Adding) -> Unit, lift: (Adding) -> Unit, picture: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Pickable(adding, add, lift, Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.primaryContainer).padding(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { picture() }
+    Pickable(adding, add, lift, Modifier.fillMaxWidth().background(scheme.secondaryContainer.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { picture() }
             Column(Modifier.weight(1f)) {
-                Text(name, style = type.titleMediumEmphasized, color = ink)
-                if (app != null) Text(app, style = type.labelLarge, color = ink)
-                if (about.isNotBlank()) Text(about, style = type.bodyMedium, color = ink)
+                Text(name, style = type.titleSmallEmphasized, color = scheme.onSurface)
+                if (about.isNotBlank()) Text(about, style = type.bodySmall, color = scheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+/** An app's row, which opens what it has. */
+@Composable
+private fun OfferHead(name: String, summary: String, open: Boolean, onOpen: () -> Unit, icon: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val turn by animateFloatAsState(if (open) 90f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "open")
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp),
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { icon() }
+        Column(Modifier.weight(1f)) {
+            Text(name, style = type.titleMedium, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(summary, style = type.bodySmall, color = scheme.onSurfaceVariant)
+        }
+        SmallIcon(R.drawable.ms_chevron_right, if (open) "Close" else "Open", Modifier.graphicsLayer { rotationZ = turn })
     }
 }
 
@@ -195,19 +230,8 @@ private fun OfferRow(offer: Offer, open: Boolean, onOpen: () -> Unit, shape: Rou
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val motion = MaterialTheme.motionScheme
-    val turn by animateFloatAsState(if (open) 90f else 0f, motion.fastSpatialSpec(), label = "open")
     Column(Modifier.fillMaxWidth().clip(shape).background(scheme.surfaceContainerHighest.copy(alpha = 0.7f))) {
-        Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp),
-            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-        ) {
-            if (offer.app != null) IconImage(offer.app, size = 40.dp) else Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { SmallIcon(R.drawable.ms_extension) }
-            Column(Modifier.weight(1f)) {
-                Text(offer.name, style = type.titleMedium, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(offer.summary, style = type.bodySmall, color = scheme.onSurfaceVariant)
-            }
-            SmallIcon(R.drawable.ms_chevron_right, if (open) "Close" else "Open", Modifier.graphicsLayer { rotationZ = turn })
-        }
+        OfferHead(offer.name, offer.summary, open, onOpen) { if (offer.app != null) IconImage(offer.app, size = 40.dp) else SmallIcon(R.drawable.ms_extension) }
         AnimatedVisibility(open, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()), exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
             Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
                 if (offer.widgets.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

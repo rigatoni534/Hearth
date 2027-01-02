@@ -46,9 +46,14 @@ class Arrival(private val scope: CoroutineScope) {
     private var coming: Job? = null
     private var leaving: Job? = null
 
+    /** It only just opened. */
+    private var fresh: Job? = null
+
     fun come(how: Arrive) {
         leaving?.cancel()
         behind = 0f
+        fresh?.cancel()
+        fresh = scope.launch { delay((Whole * 1000).toLong()) }
         this.how = how
         coming?.cancel()
         if (how == Arrive.Off) {
@@ -59,21 +64,27 @@ class Arrival(private val scope: CoroutineScope) {
         coming = scope.launch { animate(0f, Whole, animationSpec = tween((Whole * 1000).toInt(), easing = LinearEasing)) { now, _ -> time = now } }
     }
 
-    /** The recent apps are on their way. When they don't come after all, everything's back again soon. */
+    /**
+     * The recent apps are on their way. When they don't come after all, everything's back again soon.
+     * Android says the same when someone swipes home from an app, and that gets here as the homescreen opens: that's not for them.
+     */
     fun backOff(still: () -> Boolean) {
+        if (fresh?.isActive == true) return
         leaving?.cancel()
         leaving = scope.launch {
             animate(behind, 1f, animationSpec = spring(Spring.DampingRatioNoBouncy, 500f)) { now, _ -> behind = now }
-            delay(900)
-            if (still()) comeBack()
+            delay(300)
+            if (still()) leaving = scope.launch { back() }
         }
     }
 
     fun comeBack() {
         if (behind == 0f) return
         leaving?.cancel()
-        leaving = scope.launch { animate(behind, 0f, animationSpec = spring(0.7f, 350f)) { now, _ -> behind = now } }
+        leaving = scope.launch { back() }
     }
+
+    private suspend fun back() = animate(behind, 0f, animationSpec = spring(0.7f, 350f)) { now, _ -> behind = now }
 
     /** How far something's in, that starts [wait] seconds late. It goes a bit past 1, and back. */
     private fun part(wait: Float): Float {

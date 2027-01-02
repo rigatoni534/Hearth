@@ -182,6 +182,14 @@ class NewsTest : Screens("news") {
         save("recents")
     }
 
+    /** Swiping home from an app says "recent apps" too, right when the homescreen opens. It doesn't wait for them then. */
+    @Test fun homeFromAnApp() {
+        val arrival = com.rigatoni534.hearth.home.Arrival(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        arrival.come(Arrive.Off)
+        arrival.backOff { true }
+        assertEquals(0f, arrival.behind)
+    }
+
     @Test fun screensaver() {
         home()
         for (back in listOf(SaverBack.Shapes, SaverBack.Black, SaverBack.Mountains)) {

@@ -223,7 +223,8 @@ fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, returns: Int =
 
     LeftOfPages(pages)
     val window = LocalWindowInfo.current
-    WatchRecents(prefs.recents) { pages.arrival.backOff { window.isWindowFocused } }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    WatchRecents(prefs.recents) { if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) pages.arrival.backOff { window.isWindowFocused } }
     val updates = hearth.updates
     LifecycleResumeEffect(updates) {
         updates.back()
