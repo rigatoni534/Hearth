@@ -5,6 +5,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
@@ -152,8 +154,9 @@ class NewsTest : Screens("news") {
         go(1500)
         front = 1
         for (part in listOf("News", "Screensaver")) {
-            rule.onAllNodes(hasClickAction() and hasText(part)).onFirst().performClick()
+            rule.onAllNodes(hasClickAction() and hasText(part)).onFirst().performScrollTo().performClick()
             go(1500)
+            rule.onAllNodesWithText("Hearth settings").assertCountEquals(0)
             save("settings-$part")
             rule.onAllNodesWithText("Hearth settings").fetchSemanticsNodes().let { if (it.isEmpty()) back() }
             go(1500)
