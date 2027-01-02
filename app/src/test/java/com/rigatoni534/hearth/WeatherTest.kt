@@ -108,11 +108,13 @@ class WeatherTest : Screens("weather") {
         save("places")
         rule.onNodeWithContentDescription("More about Northville").performClick()
         until("the menu") { rule.onAllNodesWithText("Show on homescreen").fetchSemanticsNodes().isNotEmpty() }
+        go(600)
         rule.onNodeWithText("Show on homescreen").performClick()
         go(1200)
         assertEquals(north, app.prefs.weatherPlace)
         rule.onNodeWithContentDescription("More about Springfield").performClick()
         until("the menu") { rule.onAllNodesWithText("Remove").fetchSemanticsNodes().isNotEmpty() }
+        go(600)
         rule.onNodeWithText("Remove").performClick()
         go(1200)
         assertEquals(listOf(north, beach), app.prefs.weatherPlaces)

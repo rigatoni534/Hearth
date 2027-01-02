@@ -5,7 +5,7 @@
 #
 # The tests open the real screens, and keep pictures of them there too.
 #
-# It runs on every push to main, TV and the branch of a new version, on pull requests, and as the first part of a release (release.yml).
+# It runs on every push to main and TV, on pull requests, and as the first part of a release (release.yml).
 # The version is appVersion in app/build.gradle.kts.
 #
 # Repository secrets (Settings > Secrets and variables > Actions), the same three as PastaPlayer's:
@@ -17,7 +17,7 @@ name: Build
 
 on:
   push:
-    branches: [main, TV, "[0-9]+.[0-9]+.[0-9]+"]
+    branches: [main, TV]
   pull_request:
   workflow_call:
     inputs:

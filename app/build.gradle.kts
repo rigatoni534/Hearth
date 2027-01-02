@@ -45,6 +45,7 @@ android {
             all {
                 it.maxHeapSize = "3g"
                 it.testLogging.showStandardStreams = true
+                it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
                 // Draws the screens the way a phone does, glass and all.
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 it.systemProperty("screens", layout.buildDirectory.dir("screens").get().asFile.path)

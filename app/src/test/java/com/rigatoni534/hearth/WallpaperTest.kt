@@ -11,6 +11,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -91,9 +93,13 @@ class WallpaperTest : Screens("back") {
         rule.onNodeWithText("Your own").performClick()
         go(1200)
         assertEquals(ColorsFrom.Own, app.prefs.colors)
-        app.prefs.ownColor = 0xFF2E7D32.toInt()
-        app.prefs.colorStyle = ColorStyle.Vibrant
-        repeat(5) { go(900) }
+        // The way the user does it.
+        rule.onNodeWithContentDescription("Color #2E7D32").performScrollTo().performClick()
+        go(900)
+        rule.onNodeWithText("Vibrant").performScrollTo().performClick()
+        go(900)
+        assertEquals(0xFF2E7D32.toInt(), app.prefs.ownColor)
+        assertEquals(ColorStyle.Vibrant, app.prefs.colorStyle)
         assertNotEquals(before, primary)
         // Green stays green.
         assertTrue("$primary", primary.green > primary.red && primary.green > primary.blue)
