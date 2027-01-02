@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -60,6 +59,7 @@ import com.rigatoni534.hearth.together.Players
 import com.rigatoni534.hearth.together.Seek
 import com.rigatoni534.hearth.together.Titles
 import com.rigatoni534.hearth.ui.outlined
+import com.rigatoni534.hearth.weather.Alert
 import com.rigatoni534.hearth.weather.Sky
 import com.rigatoni534.hearth.weather.WeatherFace
 import com.rigatoni534.hearth.weather.WeatherIcon
@@ -243,7 +243,9 @@ internal fun WeatherCard(seconds: FloatState, modifier: Modifier, onOpen: (forec
     val weather = store.weather
     Reachable({ onOpen(weather != null) }, modifier, corner = 32.dp, grow = 1.02f, color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = CardTint)) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (weather != null) WeatherFace(weather, store.time, prefs.weatherUnit, prefs.weatherPictures, prefs.weatherEffect, null, seconds, maxWidth, maxHeight)
+            // Warnings can't wait until someone opens the forecast.
+            val warning = weather?.alerts?.firstOrNull { it.until == null || it.until > store.time }
+            if (weather != null) WeatherFace(weather, store.time, prefs.weatherUnit, prefs.weatherPictures, prefs.weatherEffect, null, seconds, maxWidth, maxHeight, notice = warning?.let { { Warning(it) } })
             else Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
                 val waiting = store.trouble == null && prefs.weatherPlace != WeatherPlace.None
                 if (waiting) LoadingIndicator(Modifier.size(72.dp)) else {
@@ -258,16 +260,19 @@ internal fun WeatherCard(seconds: FloatState, modifier: Modifier, onOpen: (forec
                     )
                 }
             }
-            // Warnings can't wait until someone opens the forecast.
-            val warning = weather?.alerts?.firstOrNull { it.until == null || it.until > store.time }
-            if (warning != null) Row(
-                Modifier.align(Alignment.TopEnd).padding(14.dp).widthIn(max = maxWidth * 0.52f).background(if (warning.severe) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
-                Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-            ) {
-                val ink = if (warning.severe) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer
-                Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(20.dp), ink)
-                Text(warning.title, color = ink, style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
         }
+    }
+}
+
+@Composable
+private fun Warning(warning: Alert) {
+    val scheme = MaterialTheme.colorScheme
+    val ink = if (warning.severe) scheme.onErrorContainer else scheme.onTertiaryContainer
+    Row(
+        Modifier.background(if (warning.severe) scheme.errorContainer else scheme.tertiaryContainer, CircleShape).padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(20.dp), ink)
+        Text(warning.title, color = ink, style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
