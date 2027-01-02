@@ -55,11 +55,13 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rigatoni534.hearth.R
 import com.rigatoni534.hearth.hearth
@@ -119,7 +121,7 @@ internal fun TvWeather(seconds: FloatState, onGone: () -> Unit) = Over(onGone) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides Roomy) {
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = SideRoom, vertical = TopRoom), Arrangement.spacedBy(16.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusProperties { onEnter = { tabs.getOrNull(at)?.requestFocus() } }.focusGroup().padding(vertical = 4.dp),
+                    Modifier.wider(SideRoom).fillMaxWidth().horizontalScroll(rememberScrollState()).focusProperties { onEnter = { tabs.getOrNull(at)?.requestFocus() } }.focusGroup().padding(horizontal = SideRoom, vertical = 4.dp),
                     Arrangement.spacedBy(8.dp),
                 ) {
                     places.forEachIndexed { i, one ->
@@ -140,15 +142,24 @@ internal fun TvWeather(seconds: FloatState, onGone: () -> Unit) = Over(onGone) {
     if (editing) TvPlaces { editing = false }
 }
 
+/** Goes [by] past both sides, for rows that scroll: what's reached in them grows, and would be cut off at the edge. */
+private fun Modifier.wider(by: Dp) = layout { it, room ->
+    val more = by.roundToPx()
+    val placed = it.measure(room.copy(minWidth = 0, maxWidth = room.maxWidth + 2 * more))
+    layout((placed.width - 2 * more).coerceAtLeast(0), placed.height) { placed.place(-more, 0) }
+}
+
 /** What's reached ends up with some room around it, so it's clear there's more. */
-private val Roomy = object : BringIntoViewSpec {
+internal val Roomy = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val room = containerSize * 0.12f
+        // What belongs to it is mostly below: the graph under its tabs, the name under a picture.
+        val below = containerSize * 0.32f
         return when {
-            // Taller than the screen: from its top.
-            size > containerSize - 2 * room -> offset - room
+            // Too tall for that: from its top.
+            size > containerSize - room - below -> offset - room
             offset < room -> offset - room
-            offset + size > containerSize - room -> offset + size - containerSize + room
+            offset + size > containerSize - below -> offset + size - containerSize + below
             else -> 0f
         }
     }

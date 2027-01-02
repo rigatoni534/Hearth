@@ -1,12 +1,14 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 
 package com.rigatoni534.hearth.tv
 
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,10 +145,12 @@ internal fun TvWallpapers(onGone: () -> Unit) = Over(onGone) {
             Text("Wallpapers", color = scheme.onSurface, style = MaterialTheme.typography.headlineMediumEmphasized)
             Text("Hold OK on one of yours to remove it", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = TopRoom)) {
+        // A whole shelf at a time, sideways the way lists on TVs always go.
+        val sideways = LocalBringIntoViewSpec.current
+        CompositionLocalProvider(LocalBringIntoViewSpec provides Roomy) { Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = TopRoom)) {
             for (shelf in shelves) {
                 Text(shelf.name, Modifier.padding(start = SideRoom + 4.dp, top = 10.dp), scheme.onSurface, style = MaterialTheme.typography.titleMediumEmphasized)
-                LazyRow(
+                CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) { LazyRow(
                     Modifier.fillMaxWidth().focusRestorer().focusGroup(),
                     contentPadding = PaddingValues(horizontal = SideRoom, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -167,16 +172,16 @@ internal fun TvWallpapers(onGone: () -> Unit) = Over(onGone) {
                                 onHold = if (shelf.own) ({ hearth.backs.remove((back as Back.Own).file) }) else null,
                             ) {
                                 BackView(back, rememberPicture(back, small = true), Modifier.fillMaxSize()) {
-                                    BouncingShapes(Modifier.fillMaxSize().background(scheme.surface), motion = ShapeMotion.Float, config = ExpressiveConfig(count = 6), running = false, sizeScale = 0.4f)
+                                    BouncingShapes(Modifier.fillMaxSize().background(scheme.surface), motion = ShapeMotion.Float, config = ExpressiveConfig(count = 6), sizeScale = 0.28f)
                                 }
                                 if (on) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).background(scheme.primary, CircleShape), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ms_check), null, Modifier.size(18.dp), scheme.onPrimary) }
                             }
                             Text(name, color = if (on) scheme.primary else scheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                         }
                     }
-                }
+                } }
             }
-        }
+        } }
     }
     if (adding) FromPhone("Your own wallpaper", 1920, clear = false, onGone = { adding = false }) { picture ->
         scope.launch {
