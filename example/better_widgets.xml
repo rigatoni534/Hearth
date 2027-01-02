@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- res/xml/better_widgets.xml -->
+<better-widgets xmlns:android="http://schemas.android.com/apk/res/android">
+    <better-widget
+        id="cups"
+        android:label="Coffee"
+        android:description="How many cups you had today"
+        android:icon="@drawable/ic_cup"
+        size="4x1"
+        min_size="3x1"
+        max_size="4x3" />
+</better-widgets>

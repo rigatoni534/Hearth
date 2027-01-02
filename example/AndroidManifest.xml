@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="com.example.coffee.CoffeeWidgets"
+            android:authorities="${applicationId}.betterwidgets"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.rigatoni534.betterwidgets.PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="com.rigatoni534.betterwidgets"
+                android:resource="@xml/better_widgets" />
+        </provider>
+    </application>
+</manifest>
