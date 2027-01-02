@@ -11,7 +11,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +68,7 @@ import com.rigatoni534.hearth.R
 import com.rigatoni534.hearth.panels.groupShape
 import com.rigatoni534.hearth.ui.Choices
 import com.rigatoni534.hearth.ui.SmallIcon
+import com.rigatoni534.hearth.ui.outlined
 import java.time.LocalDate
 import java.time.format.TextStyle
 import kotlin.math.PI
@@ -87,6 +91,15 @@ private fun Card(@DrawableRes icon: Int, name: String, modifier: Modifier = Modi
 
 // ---- Warnings ----
 
+/** Opens and closes with a tap. With a remote or a keyboard, a line around it shows it's the one that's reached. */
+@Composable
+private fun Modifier.opens(shape: RoundedCornerShape, label: String, onOpen: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val reached by source.collectIsFocusedAsState()
+    return then(if (reached) Modifier.outlined(MaterialTheme.colorScheme.onSurface, shape, 3.dp) else Modifier)
+        .clickable(source, LocalIndication.current, role = Role.Button, onClickLabel = label, onClick = onOpen)
+}
+
 @Composable
 internal fun AlertCard(alert: Alert, weather: Weather, clock24: Boolean) {
     val scheme = MaterialTheme.colorScheme
@@ -95,7 +108,7 @@ internal fun AlertCard(alert: Alert, weather: Weather, clock24: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     val color = if (alert.severe) scheme.errorContainer else scheme.tertiaryContainer
     val ink = if (alert.severe) scheme.onErrorContainer else scheme.onTertiaryContainer
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(color).clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Read it") { open = !open }.padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(color).opens(RoundedCornerShape(28.dp), if (open) "Close" else "Read it") { open = !open }.padding(20.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(28.dp), ink)
             Column(Modifier.weight(1f)) {
@@ -271,7 +284,7 @@ private fun DayRow(weather: Weather, day: Weather.Day, all: List<Weather.Day>, t
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val motion = MaterialTheme.motionScheme
-    Column(Modifier.fillMaxWidth().clip(shape).background(scheme.surfaceContainerHigh).clickable(role = Role.Button, onClickLabel = if (open) "Close" else "More about this day", onClick = onOpen)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(scheme.surfaceContainerHigh).opens(shape, if (open) "Close" else "More about this day", onOpen)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(dayName(day.date, today), Modifier.width(56.dp), scheme.onSurface, style = type.titleMedium, maxLines = 1)
             WeatherIcon(day.sky, true, Modifier.size(36.dp))

@@ -102,7 +102,7 @@ private fun NoWeather(store: WeatherStore.PlaceWeather, w: Dp, h: Dp) {
 
 /** What's in the widget when it's [w] by [h]. */
 @Composable
-internal fun WeatherFace(weather: Weather, time: Long, unit: TempUnit, pictures: Boolean, effect: Sky?, season: Season?, seconds: FloatState, w: Dp, h: Dp, name: String? = null) {
+internal fun WeatherFace(weather: Weather, time: Long, unit: TempUnit, pictures: Boolean, effect: Sky?, season: Season?, seconds: FloatState, w: Dp, h: Dp, name: String? = null, notice: (@Composable () -> Unit)? = null) {
     val clock24 = DateFormat.is24HourFormat(LocalContext.current)
     val now = remember(weather, time) { weather.at(time) }
     val scene = remember(weather, time, effect, season) { sceneFor(weather, time, effect, season) }
@@ -157,7 +157,9 @@ internal fun WeatherFace(weather: Weather, time: Long, unit: TempUnit, pictures:
             if (name != null) Line(name, type.labelLargeEmphasized, Modifier.width(w * 0.62f))
             // Next to what's on the right, not over it.
             Line(overview, if (w < 320.dp) type.titleMediumEmphasized else type.titleLargeEmphasized, Modifier.width(w * 0.62f), lines = 2)
-            if (range != null && h >= 150.dp) Line("$range  ·  Feels ${unit.degrees(now.feels)}", type.bodyMediumEmphasized, Modifier.padding(top = 2.dp))
+            // A warning says more than the high and low do.
+            if (notice != null) Box(Modifier.padding(top = 6.dp)) { notice() }
+            else if (range != null && h >= 150.dp) Line("$range  ·  Feels ${unit.degrees(now.feels)}", type.bodyMediumEmphasized, Modifier.padding(top = 2.dp))
             if (large) {
                 Box(Modifier.weight(1f))
                 HourStrip(weather, time, unit, clock24, ink, ((w - 40.dp) / 58.dp).toInt())
