@@ -87,7 +87,10 @@ class Dragging(
     var edge = 0f
     var side by mutableIntStateOf(0)
         private set
-    private var moved = false
+    private var moved by mutableStateOf(false)
+
+    /** Something's on its way over the homescreen, and not only held. */
+    val carrying get() = moved && lift is Lift.OverHome
 
     /** Called while an app moves around in the tray. */
     var onMoveInTray: ((AppEntry, Offset) -> Unit)? = null
@@ -97,7 +100,9 @@ class Dragging(
 
     /** Where [item] is when its page is in front. */
     fun rectOf(item: HomeItem): Rect = when (item.place) {
-        HomeItem.Place.Grid -> Rect(grid.topLeft + Offset(item.x * cell.width, item.y * cell.height), Size(item.w * cell.width, item.h * cell.height))
+        HomeItem.Place.Grid -> item.at?.takeIf { layout.isFree(item) }?.let { at ->
+            Rect(grid.topLeft + Offset(at.left * grid.width, at.top * grid.height), Size(at.width * grid.width, at.height * grid.height))
+        } ?: Rect(grid.topLeft + Offset(item.x * cell.width, item.y * cell.height), Size(item.w * cell.width, item.h * cell.height))
         HomeItem.Place.Dock -> (dock.width / layout.size.dock).let { w -> Rect(Offset(dock.left + item.x * w, dock.top), Size(w, dock.height)) }
     }
 
@@ -182,17 +187,30 @@ class Dragging(
             overDock -> layout.spotFor(now.item, HomeItem.Place.Dock, ((finger.x - dock.left) / dock.width * layout.size.dock).toInt(), 0)
             else -> {
                 // By its middle, because something from the dock is another size than a cell.
-                val middle = finger - now.grab + rectOf(now.item).size.let { Offset(it.width / 2, it.height / 2) } - grid.topLeft
-                layout.spotFor(
+                val held = finger - now.grab + rectOf(now.item).size.let { Offset(it.width / 2, it.height / 2) }
+                val middle = pages.middle + (held - pages.middle) / pages.zoom - grid.topLeft
+                if (pages.wanted in layout.free) anywhere(now.item, middle) else layout.spotFor(
                     now.item, HomeItem.Place.Grid,
                     (middle.x / cell.width - now.item.w / 2f).roundToInt(), (middle.y / cell.height - now.item.h / 2f).roundToInt(), pages.wanted,
                 )
             }
         }
         if (aimed != spot) {
-            if (aimed != null) tick()
+            // Without a grid there's nothing to click into.
+            if (aimed != null && aimed.at == null) tick()
             spot = aimed
         }
+    }
+
+    /** Right where it's held, as long as all of it stays on the page. */
+    private fun anywhere(item: HomeItem, middle: Offset): HomeItem {
+        val size = item.at?.takeIf { layout.isFree(item) }?.let { Size(it.width * grid.width, it.height * grid.height) } ?: Size(item.w * cell.width, item.h * cell.height)
+        val left = (middle.x - size.width / 2).coerceIn(0f, (grid.width - size.width).coerceAtLeast(0f))
+        val top = (middle.y - size.height / 2).coerceIn(0f, (grid.height - size.height).coerceAtLeast(0f))
+        return item.copy(
+            place = HomeItem.Place.Grid, page = pages.wanted, at = Spot(left / grid.width, top / grid.height, size.width / grid.width, size.height / grid.height),
+            x = (left / cell.width).roundToInt().coerceIn(0, layout.size.columns - item.w), y = (top / cell.height).roundToInt().coerceIn(0, layout.size.rows - item.h),
+        )
     }
 
     fun drop() {

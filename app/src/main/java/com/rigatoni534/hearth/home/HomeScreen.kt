@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -89,6 +90,7 @@ import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.panels.AddWidget
 import com.rigatoni534.hearth.panels.Customize
 import com.rigatoni534.hearth.panels.HoldMenu
+import com.rigatoni534.hearth.panels.PagesSheet
 import com.rigatoni534.hearth.panels.Wallpapers
 import com.rigatoni534.hearth.seasons.Holiday
 import com.rigatoni534.hearth.seasons.Pick
@@ -100,7 +102,9 @@ import com.rigatoni534.hearth.shapes.PhoneMotion
 import com.rigatoni534.hearth.shapes.ShapeMotion
 import com.rigatoni534.hearth.shapes.ShapeReact
 import com.rigatoni534.hearth.shapes.ShapeWeather
-import com.rigatoni534.hearth.together.PastaLink
+import com.rigatoni534.hearth.better.Betters
+import com.rigatoni534.hearth.better.ConfirmBetter
+import com.rigatoni534.hearth.together.Players
 import com.rigatoni534.hearth.ui.Feel
 import com.rigatoni534.hearth.ui.LocalUnderIcons
 import com.rigatoni534.hearth.ui.frosted
@@ -127,6 +131,7 @@ sealed interface Panel {
     data class Menu(val at: Offset) : Panel
     data object Wallpapers : Panel
     data object AddWidget : Panel
+    data object Pages : Panel
 
     /** How the app of [key] looks. */
     data class Customize(val key: String) : Panel
@@ -137,7 +142,7 @@ sealed interface Panel {
 
 /** [homePresses] goes up when the home button is pressed while Hearth is already in front. */
 @Composable
-fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Panel?) -> Unit) {
+fun HomeScreen(players: Players, homePresses: Int, panel: Panel?, onPanel: (Panel?) -> Unit) {
     val context = LocalContext.current
     val hearth = context.hearth
     val activity = LocalActivity.current
@@ -166,8 +171,8 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
     BackHandler(enabled = tray.wanted) { tray.close() }
     LaunchedEffect(homePresses) {
         if (homePresses > 0) {
-            // First back to the page, then to the first one.
-            if (!tray.wanted) pages.goTo(0)
+            // First back to the page, then to the one that's home.
+            if (!tray.wanted) pages.goHome()
             tray.close()
             dragging.resizing = null
             dragging.menu = null
@@ -177,6 +182,10 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
     val known = remember { layout.added }
     LaunchedEffect(layout.added) { layout.added?.takeIf { it != known && it.place == HomeItem.Place.Grid }?.let { pages.goTo(it.page) } }
     LaunchedEffect(pages.count) { if (pages.wanted > pages.count - 1) pages.goTo(pages.count - 1) }
+    // What's carried gets some room around the page, and a look at the next one.
+    LaunchedEffect(dragging.carrying) {
+        animate(pages.zoom, if (dragging.carrying) CarryZoom else 1f, animationSpec = motion.defaultSpatialSpec()) { value, _ -> pages.zoom = value }
+    }
     // Something that's held at the side goes on to the next page.
     LaunchedEffect(dragging.side) {
         val side = dragging.side
@@ -299,6 +308,7 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             SideEffect {
                 dragging.grid = grid
                 dragging.dock = dock
+                pages.middle = grid.center
                 dragging.edge = 28.dp.toPx()
                 hearth.widgets.cell = SizeF(grid.width / layout.size.columns / density.density, grid.height / layout.size.rows / density.density)
             }
@@ -345,7 +355,7 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
             Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(dockLeft, dockTop).size(dockWidth, DockHeight).frosted(frost, RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainerHigh))
             SearchBar(hearth.search, apps, frost, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(side, searchTop).width(searchWidth))
             if (pages.count > 1) PageDots(pages, Modifier.align(Alignment.TopCenter).offset(y = dockTop - DotsHeight + (DotsHeight - 8.dp) / 2))
-            CompositionLocalProvider(LocalUnderIcons provides frost) { HomeItems(dragging, pages, pasta, frost, seconds, { onPanel(Panel.Forecast()) }) }
+            CompositionLocalProvider(LocalUnderIcons provides frost) { HomeItems(dragging, pages, players, frost, seconds, { onPanel(Panel.Forecast()) }) }
             AnimatedVisibility(
                 visible = !role.held,
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).padding(horizontal = 16.dp).padding(bottom = height - dockTop + DotsHeight),
@@ -370,15 +380,30 @@ fun HomeScreen(pasta: PastaLink, homePresses: Int, panel: Panel?, onPanel: (Pane
                     onPanel(null)
                     context.startActivity(Intent(context, SettingsActivity::class.java))
                 },
+                onPages = { onPanel(Panel.Pages) },
                 onWidget = { onPanel(Panel.AddWidget) },
                 onWallpapers = { onPanel(Panel.Wallpapers) },
                 onClose = { onPanel(null) },
             )
             Panel.Wallpapers -> Wallpapers(prefs, frost) { onPanel(null) }
+            Panel.Pages -> PagesSheet(pages, frost) { onPanel(null) }
             Panel.AddWidget -> AddWidget(frost, onAdd = { adding -> activity?.let { hearth.widgets.add(it, adding) } }, onHold = dragging::liftNew) { onPanel(null) }
             is Panel.Customize -> CompositionLocalProvider(LocalUnderIcons provides frost) { Customize(panel.key, frost) { onPanel(null) } }
             is Panel.Forecast -> Forecast(weather, prefs.weatherPlace, prefs.weatherUnit, frost, panel.picking) { onPanel(null) }
             null -> Unit
+        }
+        hearth.betters.question?.let { asked ->
+            ConfirmBetter(
+                asked,
+                onAnswer = { yes ->
+                    hearth.betters.answered()
+                    if (yes) hearth.widgets.allow(asked)
+                },
+                onNever = {
+                    hearth.betters.set(asked.kind.app, Betters.Access.Blocked)
+                    hearth.betters.answered()
+                },
+            )
         }
     }
 }

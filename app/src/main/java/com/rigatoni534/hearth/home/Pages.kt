@@ -15,7 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +43,18 @@ class Pages(private val layout: HomeLayout, private val scope: CoroutineScope, p
         private set
     var width = 1f
 
+    /** The middle of the grid, which everything gets smaller towards when it's zoomed out. */
+    var middle = Offset.Zero
+
+    /** Less than 1 while something's carried around: then there's a look at the pages next to this one. */
+    var zoom by mutableFloatStateOf(1f)
+
+    /** Where [point] of [page] is on the screen right now. */
+    fun toScreen(point: Offset, page: Int) = Offset(middle.x + (point.x - middle.x + shift(page)) * zoom, middle.y + (point.y - middle.y) * zoom)
+
+    /** The other way around. */
+    fun fromScreen(point: Offset, page: Int) = Offset(middle.x + (point.x - middle.x) / zoom - shift(page), middle.y + (point.y - middle.y) / zoom)
+
     /** While something's being moved there's an empty page after the last one, for a new one. */
     var room by mutableStateOf(false)
     val count get() = if (room && layout.pages < HomeLayout.MaxPages) layout.pages + 1 else layout.pages
@@ -48,7 +63,7 @@ class Pages(private val layout: HomeLayout, private val scope: CoroutineScope, p
     /** How far [page] is from the middle of the screen, in pixels. */
     fun shift(page: Int) = (page - at) * width
 
-    fun shows(page: Int) = abs(page - at) < 1f
+    fun shows(page: Int) = abs(page - at) < if (zoom < 1f) 1.6f else 1f
 
     fun drag(by: Float) {
         moving?.cancel()
@@ -82,6 +97,19 @@ class Pages(private val layout: HomeLayout, private val scope: CoroutineScope, p
         moving = scope.launch { animate(at, wanted.toFloat(), velocity, spring) { value, _ -> at = value } }
     }
 
+    /** Page [from] is where [to] was now. What's in front stays in front. */
+    fun follow(from: Int, to: Int) {
+        val now = wanted
+        renumber(now, when {
+            now == from -> to
+            now in (from + 1)..to -> now - 1
+            now in to until from -> now + 1
+            else -> now
+        })
+    }
+
+    fun goHome() = goTo(layout.start)
+
     /** A page before this one is gone, so this one has another number now. Nobody sees a thing. */
     fun renumber(from: Int, to: Int) {
         if (from == to) return
@@ -89,6 +117,36 @@ class Pages(private val layout: HomeLayout, private val scope: CoroutineScope, p
         at += to - from
         wanted = to
         goTo(to)
+    }
+}
+
+/** How far it zooms out while something's carried. */
+const val CarryZoom = 0.84f
+
+/** The pages as sheets, once they're zoomed out. The last one is new: that one has a plus. */
+@Composable
+fun PagePanels(pages: Pages, grid: Rect, fresh: Int?, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val much = ((1f - pages.zoom) / (1f - CarryZoom)).coerceIn(0f, 1f)
+        if (much < 0.01f) return@Canvas
+        val room = 10.dp.toPx()
+        for (page in 0 until pages.count) {
+            if (!pages.shows(page)) continue
+            val from = pages.toScreen(grid.topLeft, page) - Offset(room, room) * pages.zoom
+            val size = Size(grid.width + room * 2, grid.height + room * 2) * pages.zoom
+            val round = CornerRadius(28.dp.toPx())
+            val front = (1f - abs(page - pages.at)).coerceIn(0f, 1f)
+            drawRoundRect(scheme.surfaceContainerHigh.copy(alpha = 0.4f * much), from, size, round)
+            drawRoundRect(lerp(scheme.outlineVariant, scheme.primary, front).copy(alpha = (0.5f + 0.5f * front) * much), from, size, round, style = Stroke((1.5f + front).dp.toPx()))
+            if (page == fresh) {
+                val center = pages.toScreen(grid.center, page)
+                val arm = 14.dp.toPx()
+                val ink = scheme.onSurfaceVariant.copy(alpha = 0.8f * much)
+                drawLine(ink, center - Offset(arm, 0f), center + Offset(arm, 0f), 3.dp.toPx(), StrokeCap.Round)
+                drawLine(ink, center - Offset(0f, arm), center + Offset(0f, arm), 3.dp.toPx(), StrokeCap.Round)
+            }
+        }
     }
 }
 

@@ -38,7 +38,7 @@ import com.rigatoni534.hearth.home.HomeLayout
 import com.rigatoni534.hearth.home.HomeScreen
 import com.rigatoni534.hearth.home.Panel
 import com.rigatoni534.hearth.theme.HearthTheme
-import com.rigatoni534.hearth.together.PastaLink
+import com.rigatoni534.hearth.together.Players
 import com.rigatoni534.hearth.weather.Place
 import com.rigatoni534.hearth.weather.Sky
 import com.rigatoni534.hearth.weather.Weather
@@ -80,7 +80,9 @@ abstract class Screens(private val tag: String) {
         rule.mainClock.advanceTimeBy(50)
     }
 
-    protected fun root() = rule.onAllNodes(isRoot())[0]
+    /** Which screen is touched and drawn: another one can be in front of the homescreen. */
+    protected var front = 0
+    protected fun root() = rule.onAllNodes(isRoot())[front]
     protected fun screen() = root().fetchSemanticsNode().size
     protected fun save(name: String) {
         val folder = File(System.getProperty("screens") ?: return).apply { mkdirs() }
@@ -122,8 +124,8 @@ abstract class Screens(private val tag: String) {
         ActivityScenario.launch(ComponentActivity::class.java).onActivity { a ->
             a.setContent {
                 val scope = rememberCoroutineScope()
-                val pasta = remember { PastaLink(a.applicationContext, scope) }
-                HearthTheme { key(times) { HomeScreen(pasta, presses, panel) { panel = it } } }
+                val players = remember { Players(a.applicationContext, scope) }
+                HearthTheme { key(times) { HomeScreen(players, presses, panel) { panel = it } } }
             }
         }
         go()

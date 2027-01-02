@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.rigatoni534.hearth.Prefs
+import com.rigatoni534.hearth.better.Betters
 import com.rigatoni534.hearth.home.HomeLayout
 import com.rigatoni534.hearth.settings.SettingsActivity
 import java.text.Collator
@@ -41,6 +42,7 @@ data class Profile(val user: UserHandle, val serial: Long, val name: String)
 class AppStore(
     private val context: Context, private val scope: CoroutineScope, private val layout: HomeLayout, private val usage: Usage,
     private val prefs: Prefs, private val looks: Looks,
+    private val betters: Betters,
 ) {
     private val launcher = context.getSystemService(LauncherApps::class.java)
     private val users = context.getSystemService(UserManager::class.java)
@@ -173,7 +175,8 @@ class AppStore(
         profiles = apps.distinctBy { it.user }.map { Profile(it.user, it.userSerial, nameOf(it.user)) }.sortedBy { it.user != Process.myUserHandle() }
         val gone = withContext(Dispatchers.IO) { layout.appKeys().filterNot(::installed) }
         layout.forget(gone.toSet())
-        layout.fillIfNew(this, prefs.pastaPlayer)
+        layout.fillIfNew(this)
+        betters.look()
         drawIcons()
     }
 

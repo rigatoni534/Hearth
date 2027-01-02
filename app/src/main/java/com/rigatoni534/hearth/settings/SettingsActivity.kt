@@ -84,7 +84,8 @@ internal enum class Part(val title: String, val about: String, @DrawableRes val 
     Look("Wallpaper and colors", "Shapes, seasons and holidays", R.drawable.ms_palette),
     Glass("Glass", "Frosted, liquid, both or neither", R.drawable.ms_water_drop),
     Weather("Weather", "Place, effects, sounds and degrees", R.drawable.ic_sun),
-    Hearth("Hearth", "Updates, PastaPlayer, start over", R.drawable.ms_home),
+    Better("Better Widgets", "Which apps can have them", R.drawable.ms_extension),
+    Hearth("Hearth", "Updates, start over", R.drawable.ms_home),
 }
 
 /** A list of menus that each open on their own. On a tablet the list stays next to the one that's open. */

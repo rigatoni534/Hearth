@@ -6,6 +6,7 @@ import com.rigatoni534.hearth.apps.AppStore
 import com.rigatoni534.hearth.apps.Looks
 import com.rigatoni534.hearth.apps.ShortcutStore
 import com.rigatoni534.hearth.apps.Usage
+import com.rigatoni534.hearth.better.Betters
 import com.rigatoni534.hearth.home.DockPicks
 import com.rigatoni534.hearth.home.HomeLayout
 import com.rigatoni534.hearth.home.SearchWidget
@@ -23,9 +24,10 @@ class HearthApp : Application() {
     val usage by lazy { Usage(this) }
     val looks by lazy { Looks(this) }
     val layout by lazy { HomeLayout(this, scope) }
-    val apps by lazy { AppStore(this, scope, layout, usage, prefs, looks) }
+    val apps by lazy { AppStore(this, scope, layout, usage, prefs, looks, betters) }
+    val betters by lazy { Betters(this, scope, layout) }
     val shortcuts by lazy { ShortcutStore(this, scope, prefs) }
-    val widgets by lazy { Widgets(this, layout, shortcuts) }
+    val widgets by lazy { Widgets(this, layout, shortcuts, betters) }
     val search by lazy { SearchWidget(this, layout, widgets) }
     val picks by lazy { DockPicks(this, apps, layout, usage, prefs, looks) }
     val weather by lazy { WeatherStore(this, scope, prefs) }

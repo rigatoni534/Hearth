@@ -126,10 +126,11 @@ class AppsTest : Screens("apps") {
         home()
         ActivityScenario.launch(SettingsActivity::class.java)
         go(1500)
-        for (part in listOf("Homescreen", "Icons", "Dock and app tray")) {
+        front = 1
+        for (part in listOf("Homescreen", "Icons", "Dock and app tray", "Better Widgets")) {
             rule.onAllNodes(hasClickAction() and hasText(part)).onFirst().performClick()
             go(1500)
-            save("settings-${part.take(5)}")
+            save("settings-${part.take(4)}")
             rule.onAllNodes(hasClickAction() and androidx.compose.ui.test.hasContentDescription("Back")).onFirst().performClick()
             go(1500)
         }

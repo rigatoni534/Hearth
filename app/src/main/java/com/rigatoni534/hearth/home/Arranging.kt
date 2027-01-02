@@ -34,23 +34,31 @@ fun List<HomeItem>.nearest(item: HomeItem, size: GridSize): HomeItem? {
         .filter(near::leaves).minByOrNull { (it.x - item.x) * (it.x - item.x) + (it.y - item.y) * (it.y - item.y) }
 }
 
-/** Takes out the pages with nothing on them, except the first: that one can be left empty to see the wallpaper. */
-fun List<HomeItem>.withoutEmptyPages(): List<HomeItem> {
-    val used = (filter { it.place == Place.Grid }.map { it.page } + 0).distinct().sorted()
+/** The pages that are left when the ones with nothing on them go, except for the ones in [stay]. */
+fun List<HomeItem>.usedPages(stay: Set<Int>): List<Int> = (filter { it.place == Place.Grid }.map { it.page } + stay).distinct().sorted()
+
+/** Takes out the pages with nothing on them, except for the ones in [stay]: the first can be left empty to see the wallpaper. */
+fun List<HomeItem>.withoutEmptyPages(stay: Set<Int> = setOf(0)): List<HomeItem> {
+    val used = usedPages(stay)
     if (used.last() == used.lastIndex) return this
     return map { if (it.place == Place.Grid) it.copy(page = used.indexOf(it.page)) else it }
 }
 
 /**
  * The same things on a grid of [size]. What still fits stays where it is. The rest goes to the nearest
- * free spot on its page, or else to the first page after it with room. Nothing's ever left out.
+ * free spot on its page, or else to the first page after it with room. Nothing's ever left out. On [free]
+ * pages there's no grid to fit.
  */
-fun List<HomeItem>.fitTo(size: GridSize): List<HomeItem> {
+fun List<HomeItem>.fitTo(size: GridSize, stay: Set<Int> = setOf(0), free: Set<Int> = emptySet()): List<HomeItem> {
     val placed = ArrayList<HomeItem>()
     val rest = ArrayList<HomeItem>()
     for (item in this) {
         val now = if (item.place == Place.Dock) item else item.copy(w = item.w.coerceIn(1, size.columns), h = item.h.coerceIn(1, size.rows))
-        if (size.fits(now) && placed.leaves(now)) placed += now else rest += now
+        when {
+            item.place == Place.Grid && item.page in free -> placed += now.copy(x = now.x.coerceIn(0, size.columns - now.w), y = now.y.coerceIn(0, size.rows - now.h))
+            size.fits(now) && placed.leaves(now) -> placed += now
+            else -> rest += now
+        }
     }
     // The big ones first: small ones fit in anywhere.
     for (item in rest.sortedByDescending { it.w * it.h }) {
@@ -61,5 +69,5 @@ fun List<HomeItem>.fitTo(size: GridSize): List<HomeItem> {
         }
     }
     val now = placed.associateBy { it.id }
-    return mapNotNull { now[it.id] }.withoutEmptyPages()
+    return mapNotNull { now[it.id] }.withoutEmptyPages(stay)
 }

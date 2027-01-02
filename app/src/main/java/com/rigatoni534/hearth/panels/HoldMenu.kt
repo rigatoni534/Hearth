@@ -50,13 +50,14 @@ class MenuRow(@param:DrawableRes val icon: Int, val name: String, val danger: Bo
 
 /** What holding an empty spot gives you, right where it was held. */
 @Composable
-fun HoldMenu(at: Offset, frost: Backdrop?, onSettings: () -> Unit, onWidget: () -> Unit, onWallpapers: () -> Unit, onClose: () -> Unit) {
+fun HoldMenu(at: Offset, frost: Backdrop?, onSettings: () -> Unit, onPages: () -> Unit, onWidget: () -> Unit, onWallpapers: () -> Unit, onClose: () -> Unit) {
     val finger = with(LocalDensity.current) { 24.dp.toPx() }
     MenuAt(
         Rect(at, finger), frost,
         listOf(
             MenuRow(R.drawable.ms_settings, "Hearth settings", onClick = onSettings),
             MenuRow(R.drawable.ms_extension, "Add widget", onClick = onWidget),
+            MenuRow(R.drawable.ic_pages, "Pages", onClick = onPages),
             MenuRow(R.drawable.ms_wallpaper, "Wallpapers", onClick = onWallpapers),
         ),
         onClose = onClose,
@@ -97,7 +98,7 @@ fun MenuAt(around: Rect, frost: Backdrop?, rows: List<MenuRow>, open: Boolean = 
                 .width(240.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            rows.forEachIndexed { i, row -> Choice(row, groupShape(i, rows.size), if (rows.size > 3) 14.dp else 18.dp, frost) { if (open) row.onClick() } }
+            rows.forEachIndexed { i, row -> Choice(row, groupShape(i, rows.size), if (rows.size > 4) 14.dp else 18.dp, frost) { if (open) row.onClick() } }
         }
     }
 }

@@ -54,7 +54,11 @@ import com.rigatoni534.hearth.ui.pressedCorner
 
 /** Row [i] of a group of [n]. With [on] it's a switch. */
 @Composable
-internal fun Setting(i: Int, n: Int, @DrawableRes icon: Int, name: String, about: String, on: Boolean? = null, onClick: () -> Unit) {
+internal fun Setting(i: Int, n: Int, @DrawableRes icon: Int, name: String, about: String, on: Boolean? = null, onClick: () -> Unit) =
+    Setting(i, n, { SmallIcon(icon) }, name, about, on, onClick)
+
+@Composable
+internal fun Setting(i: Int, n: Int, icon: @Composable () -> Unit, name: String, about: String, on: Boolean? = null, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
     Row(
@@ -63,7 +67,7 @@ internal fun Setting(i: Int, n: Int, @DrawableRes icon: Int, name: String, about
             .padding(16.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
-        SmallIcon(icon)
+        icon()
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
             Text(about, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)

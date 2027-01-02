@@ -56,6 +56,8 @@ import com.rigatoni534.hearth.Prefs
 import com.rigatoni534.hearth.R
 import com.rigatoni534.hearth.apps.GlassTint
 import com.rigatoni534.hearth.apps.IconForm
+import com.rigatoni534.hearth.better.BetterIcon
+import com.rigatoni534.hearth.better.Betters
 import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.home.GridSize
 import com.rigatoni534.hearth.home.HomeItem
@@ -104,6 +106,7 @@ internal fun PartContent(part: Part) {
             Part.Look -> LookPart(hearth)
             Part.Glass -> GlassPart(hearth.prefs)
             Part.Weather -> WeatherPart(hearth.prefs)
+            Part.Better -> BetterPart(hearth)
             Part.Hearth -> HearthPart(hearth)
         }
     }
@@ -112,10 +115,14 @@ internal fun PartContent(part: Part) {
 @Composable
 private fun HomePart(hearth: HearthApp) {
     val prefs = hearth.prefs
-    val rows = if (prefs.appNames) 3 else 2
+    val context = LocalContext.current
+    val rows = if (prefs.appNames) 4 else 3
     GridSettings(hearth.layout, groupShape(0, rows))
     Setting(1, rows, R.drawable.ms_text_fields, "App names", "Under the icons on the homescreen", prefs.appNames) { prefs.appNames = !prefs.appNames }
     if (prefs.appNames) Block(2, rows) { Stepper("Name size", prefs.homeText, Prefs.TextSizes) { prefs.homeText = it } }
+    Setting(rows - 1, rows, R.drawable.ic_pages, "Pages", "Add, reorder and remove them, and pick your home page") {
+        context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.Show, MainActivity.ShowPages))
+    }
     Text(
         "Swipe sideways for more pages. Hold something at the side of the screen to move it to the next page, or to a new one.",
         Modifier.padding(horizontal = 16.dp, vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
@@ -196,12 +203,13 @@ private fun DockPart(hearth: HearthApp) {
 private fun LookPart(hearth: HearthApp) {
     val context = LocalContext.current
     val prefs = hearth.prefs
-    val rows = if (prefs.pastaPlayer) 5 else 4
+    val players = hearth.betters.players.isNotEmpty()
+    val rows = if (players) 5 else 4
     Setting(0, rows, R.drawable.ms_wallpaper, "Wallpaper", prefs.wallpaper.name) {
         context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.Show, MainActivity.ShowWallpapers))
     }
     Setting(1, rows, R.drawable.ic_vibration, "Bounce haptics", "A tap when shapes bump, stronger the more they squish", prefs.bounceHaptics) { prefs.bounceHaptics = !prefs.bounceHaptics }
-    if (prefs.pastaPlayer) Setting(2, rows, R.drawable.ms_palette, "Colors from the song", "While PastaPlayer plays, everything takes on the cover's colors", prefs.songColors) { prefs.songColors = !prefs.songColors }
+    if (players) Setting(2, rows, R.drawable.ms_palette, "Colors from the song", "While music plays, everything takes on the cover's colors", prefs.songColors) { prefs.songColors = !prefs.songColors }
     val today = remember { LocalDate.now() }
     val season = Season.at(today, hearth.weather.weather?.place?.latitude ?: 45.0)
     val country = LocalConfiguration.current.locales[0].country
@@ -300,16 +308,11 @@ private fun HearthPart(hearth: HearthApp) {
         onPauseOrDispose { }
     }
     if (updates.release != null) UpdateCard(updates, null, Modifier.padding(bottom = 12.dp), notes = true)
-    Setting(0, 6, R.drawable.ms_home, "Homescreen app", "Choose which one your ${if (isTablet()) "tablet" else "phone"} uses") { openHomeSettings(context) }
-    Setting(1, 6, R.drawable.ic_update, "Look for updates", updates.about()) { updates.look() }
-    Setting(2, 6, R.drawable.ms_auto_awesome, "Look by itself", "Every few hours, on GitHub. You decide when to install.", hearth.prefs.updatesAlone) { hearth.prefs.updatesAlone = !hearth.prefs.updatesAlone }
-    val prefs = hearth.prefs
-    Setting(3, 6, R.drawable.ms_music_note_fill, "PastaPlayer", if (prefs.pastaPlayer) "Its widget, and colors from the song" else "Off. Turn it on to add its widget.", prefs.pastaPlayer) {
-        prefs.pastaPlayer = !prefs.pastaPlayer
-        if (!prefs.pastaPlayer) hearth.layout.items.filter { it.kind == HomeItem.Kind.Better && it.key == HomeLayout.BetterPasta }.forEach(hearth.widgets::remove)
-    }
-    Setting(4, 6, R.drawable.ms_restart_alt, "Start over", "Clear the homescreen, the dock and the tray's order") { asking = true }
-    Setting(5, 6, R.drawable.ms_info, "Hearth ${BuildConfig.VERSION_NAME}", "App info") {
+    Setting(0, 5, R.drawable.ms_home, "Homescreen app", "Choose which one your ${if (isTablet()) "tablet" else "phone"} uses") { openHomeSettings(context) }
+    Setting(1, 5, R.drawable.ic_update, "Look for updates", updates.about()) { updates.look() }
+    Setting(2, 5, R.drawable.ms_auto_awesome, "Look by itself", "Every few hours, on GitHub. You decide when to install.", hearth.prefs.updatesAlone) { hearth.prefs.updatesAlone = !hearth.prefs.updatesAlone }
+    Setting(3, 5, R.drawable.ms_restart_alt, "Start over", "Clear the homescreen, the dock and the tray's order") { asking = true }
+    Setting(4, 5, R.drawable.ms_info, "Hearth ${BuildConfig.VERSION_NAME}", "App info") {
         context.open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
     }
     if (asking) AlertDialog(
@@ -319,11 +322,37 @@ private fun HearthPart(hearth: HearthApp) {
         confirmButton = {
             TextButton({
                 hearth.layout.items.forEach(hearth.widgets::remove)
-                hearth.layout.startOver(hearth.apps, hearth.prefs.pastaPlayer)
+                hearth.layout.startOver(hearth.apps)
                 asking = false
             }) { Text("Start over") }
         },
         dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+    )
+}
+
+/** The apps that registered Better Widgets, and whether they're allowed. */
+@Composable
+private fun BetterPart(hearth: HearthApp) {
+    val betters = hearth.betters
+    val context = LocalContext.current
+    val apps = betters.apps
+    val rows = apps.size + 2
+    Setting(0, rows, R.drawable.ms_add, "Add a widget", "Hearth's own, and those of your apps") {
+        context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.Show, MainActivity.ShowWidgets))
+    }
+    for ((i, app) in apps.withIndex()) {
+        val on = betters.allowed(app.name)
+        val names = app.widgets.joinToString { if (it.service != null) "What's playing" else it.label }
+        Setting(i + 1, rows, { BetterIcon(app.widgets[0], 32.dp) }, app.label, if (on) names else "Off · $names", on) {
+            betters.set(app.name, if (on) Betters.Access.Blocked else Betters.Access.Allowed)
+        }
+    }
+    Setting(rows - 1, rows, R.drawable.ms_info, "Make your own", "Any app can have Better Widgets. Here's how.") {
+        context.open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rigatoni534/Hearth/tree/betterwidgets")))
+    }
+    Text(
+        "Apps with Better Widgets show up here by themselves. They can't show anything until you allow them.",
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
     )
 }
 
@@ -342,7 +371,7 @@ private fun GridSettings(layout: HomeLayout, shape: RoundedCornerShape) {
     }
 }
 
-/** The first page, small: a dot for each empty place, and what's on it in the theme's colors. */
+/** The home page, small: a dot for each empty place, and what's on it in the theme's colors. */
 @Composable
 private fun GridPreview(layout: HomeLayout, tablet: Boolean, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -375,7 +404,7 @@ private fun GridPreview(layout: HomeLayout, tablet: Boolean, modifier: Modifier 
             drawCircle(if (i in dock) scheme.primary else scheme.outlineVariant, if (i in dock) minOf(w, bar) * 0.34f else 2.dp.toPx(), Offset(dockLeft + (i + 0.5f) * w, dockTop + bar / 2))
         }
         val cell = Size(wide / columns, (dockTop - pad * 1.5f) / rows)
-        val here = layout.items.filter { it.place == HomeItem.Place.Grid && it.page == 0 }
+        val here = layout.items.filter { it.place == HomeItem.Place.Grid && it.page == layout.start }
         for (y in 0 until size.rows) for (x in 0 until size.columns) {
             if (here.none { x in it.x until it.x + it.w && y in it.y until it.y + it.h }) {
                 drawCircle(scheme.outlineVariant, 2.dp.toPx(), Offset(pad + (x + 0.5f) * cell.width, pad + (y + 0.5f) * cell.height))

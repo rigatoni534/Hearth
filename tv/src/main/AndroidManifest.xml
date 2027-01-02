@@ -9,7 +9,6 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
-    <!-- Better Together: to find PastaPlayer, open it and control what it plays. -->
     <queries>
         <!-- Every app with an icon, for the grid. -->
         <intent>
@@ -20,7 +19,13 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
-        <package android:name="com.rigatoni534.pastaplayer.tv" />
+        <!-- Better Widgets: every app that registered some, and music apps that show what they play (Better Together). -->
+        <intent>
+            <action android:name="com.rigatoni534.betterwidgets.PROVIDER" />
+        </intent>
+        <intent>
+            <action android:name="com.rigatoni534.coolintegration.PLAYER" />
+        </intent>
     </queries>
 
     <application
@@ -55,6 +60,16 @@
         </activity>
 
         <activity android:name=".settings.SettingsActivity" android:exported="false" />
+
+        <!-- Better Widgets: where other apps ask whether the user allows them, and to have a widget added. -->
+        <provider
+            android:name=".better.HostProvider"
+            android:authorities="${applicationId}.betterwidgets"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.rigatoni534.betterwidgets.HOST" />
+            </intent-filter>
+        </provider>
 
         <!-- For a computer, to move Hearth's settings to one that's signed with another key. DUMP is adb's. -->
         <provider

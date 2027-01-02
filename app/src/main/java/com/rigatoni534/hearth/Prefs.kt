@@ -34,8 +34,6 @@ class Prefs(context: Context) {
     var glassIcons by flag("icon_glass", false)
     var glassTint by saved("icon_glass_tint", GlassTint.Color, { it.name }) { name -> GlassTint.entries.firstOrNull { it.name == name } }
 
-    /** Better Together with PastaPlayer: its widget and its colors. */
-    var pastaPlayer by flag("pastaplayer", true)
     var suggestions by flag("dock_suggestions", true)
     var songColors by flag("song_colors", true)
 

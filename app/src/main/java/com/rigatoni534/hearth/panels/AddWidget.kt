@@ -54,12 +54,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
-import com.rigatoni534.hearth.BuildConfig
 import com.rigatoni534.hearth.HearthApp
 import com.rigatoni534.hearth.R
 import com.rigatoni534.hearth.apps.AppEntry
 import com.rigatoni534.hearth.apps.Profile
 import com.rigatoni534.hearth.apps.ShortcutEntry
+import com.rigatoni534.hearth.better.BetterIcon
+import com.rigatoni534.hearth.better.Betters
 import com.rigatoni534.hearth.hearth
 import com.rigatoni534.hearth.home.IconImage
 import com.rigatoni534.hearth.home.holdToLift
@@ -111,35 +112,20 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        // They belong to Hearth, so they're with the user's own.
-        val betters = if (hearth.prefs.pastaPlayer) 2 else 1
+        // They're drawn by Hearth, so they're with the user's own.
         if (here == profiles.firstOrNull()) {
+            val kinds = hearth.betters.apps.flatMap { it.widgets }.filter { hearth.betters.access(it.app) != Betters.Access.Blocked }
             item { Heading("Better Widgets") }
-            if (hearth.prefs.pastaPlayer) item {
-                val pasta = hearth.apps.ofPackage(BuildConfig.PASTAPLAYER)
-                Pickable(remember { Adding.Better(HomeLayout.BetterPasta) }, add, lift, Modifier.fillMaxWidth().clip(groupShape(0, 2)).background(scheme.primaryContainer).padding(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (pasta != null) IconImage(pasta, size = 52.dp) else SmallIcon(R.drawable.ms_music_note_fill)
-                        Column(Modifier.weight(1f)) {
-                            Text("PastaPlayer", style = type.titleMediumEmphasized, color = scheme.onPrimaryContainer)
-                            Text(
-                                if (pasta != null) "The song, its lyrics and the buttons. Shows more the bigger you make it." else "PastaPlayer isn't installed",
-                                style = type.bodyMedium, color = scheme.onPrimaryContainer,
-                            )
-                        }
-                    }
+            item {
+                val now = hearth.weather.weather?.at(hearth.weather.time)
+                BetterRow(Adding.Better(HomeLayout.BetterWeather), "Weather", null, "How it is outside and what's coming, in a picture that changes with the season.", groupShape(0, kinds.size + 1), add, lift) {
+                    WeatherIcon(now?.sky ?: Sky.FewClouds, now?.day ?: true, Modifier.size(52.dp))
                 }
             }
-        }
-        if (here == profiles.firstOrNull()) item {
-            Pickable(remember { Adding.Better(HomeLayout.BetterWeather) }, add, lift, Modifier.fillMaxWidth().clip(groupShape(betters - 1, betters)).background(scheme.primaryContainer).padding(16.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val now = hearth.weather.weather?.at(hearth.weather.time)
-                    WeatherIcon(now?.sky ?: Sky.FewClouds, now?.day ?: true, Modifier.size(52.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Weather", style = type.titleMediumEmphasized, color = scheme.onPrimaryContainer)
-                        Text("How it is outside and what's coming, in a picture that changes with the season.", style = type.bodyMedium, color = scheme.onPrimaryContainer)
-                    }
+            itemsIndexed(kinds, key = { _, kind -> "better:${kind.key}" }) { i, kind ->
+                // Hearth asks first when it's the app's first one, so then it can't be carried straight away.
+                BetterRow(Adding.Better(kind.key), kind.label, kind.appLabel.takeIf { it != kind.label }, kind.about, groupShape(i + 1, kinds.size + 1), add, if (hearth.betters.allowed(kind.app)) lift else add) {
+                    BetterIcon(kind, 52.dp)
                 }
             }
         }
@@ -155,6 +141,23 @@ fun AddWidget(frost: Backdrop?, onAdd: (Adding) -> Unit, onHold: (Adding) -> Uni
 @Composable
 private fun Heading(text: String) =
     Text(text, Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmallEmphasized)
+
+/** One of the Better Widgets, with its [picture]. */
+@Composable
+private fun BetterRow(adding: Adding, name: String, app: String?, about: String, shape: RoundedCornerShape, add: (Adding) -> Unit, lift: (Adding) -> Unit, picture: @Composable () -> Unit) {
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    val type = MaterialTheme.typography
+    Pickable(adding, add, lift, Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.primaryContainer).padding(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { picture() }
+            Column(Modifier.weight(1f)) {
+                Text(name, style = type.titleMediumEmphasized, color = ink)
+                if (app != null) Text(app, style = type.labelLarge, color = ink)
+                if (about.isNotBlank()) Text(about, style = type.bodyMedium, color = ink)
+            }
+        }
+    }
+}
 
 @Composable
 private fun Pickable(adding: Adding, add: (Adding) -> Unit, lift: (Adding) -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
