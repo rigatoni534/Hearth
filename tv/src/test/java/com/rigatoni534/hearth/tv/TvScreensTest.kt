@@ -185,7 +185,7 @@ class TvScreensTest {
                 Weather.Hour(t + i * 3600, 8.0 + i % 7, 8.0, 60, s, if (s.wet) 80 else 5, if (s.wet) 1.0 else 0.0, 10.0, 16.0, 0.0, ((15 + i + 48) % 24) in 6..18)
             },
             (-1L..8L).map { d -> Weather.Day(date.plusDays(d), order[(d + 8).toInt() % 8], 11.0 + d % 3, 2.0 + d % 4, at(6, d), at(19, d), 6.0, if (d % 2 == 0L) 40 else 5, 1.0) },
-            air = Air(42, 1, "Good", 0.2f, 8.0, 14.0, 60.0, 9.0, emptyList()),
+            air = Air(42, true, 8.0, 14.0, 60.0, 9.0, emptyList()),
             alerts = if (place == here.place) listOf(Alert("1", "Flood Watch", "Heavy rain can cause flooding.", "Stay away from creeks.", "NWS Lincoln", false, t + 9 * 3600)) else emptyList(),
         )
     }
