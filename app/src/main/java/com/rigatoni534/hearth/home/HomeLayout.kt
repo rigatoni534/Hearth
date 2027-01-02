@@ -339,7 +339,7 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
                 // Something a newer Hearth put there.
                 val kind = HomeItem.Kind.entries.firstOrNull { it.name == o.getString("kind") } ?: return@mapNotNull null
                 HomeItem(
-                    o.getLong("id"), kind, o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"), o.optString("key").let { if (it == OldPasta && kind == HomeItem.Kind.Better) "${BuildConfig.PASTAPLAYER}/${Protocol.PlayerId}" else it },
+                    o.getLong("id"), kind, o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"), o.optString("key").let { if (it in OldPasta && kind == HomeItem.Kind.Better) "${BuildConfig.PASTAPLAYER}/${Protocol.PlayerId}" else it },
                     HomeItem.Place.entries.firstOrNull { it.name == o.optString("place") } ?: HomeItem.Place.Grid, o.optInt("widget"), o.optString("label"),
                     o.optInt("page"),
                     o.optJSONArray("at")?.takeIf { it.length() == 4 }?.let { a -> List(4) { a.getDouble(it).toFloat() } }?.let { (l, t, w, h) -> Spot(l, t, w, h) },
@@ -364,7 +364,7 @@ class HomeLayout(private val context: Context, private val scope: CoroutineScope
         const val MaxPages = 9
         const val BetterWeather = "weather"
 
-        /** What PastaPlayer's widget was called before any app could have one. */
-        private const val OldPasta = "pastaplayer"
+        /** What PastaPlayer's widget was called before any app could have one. In the first Hearth it was the only one, and had no name. */
+        private val OldPasta = setOf("pastaplayer", "")
     }
 }

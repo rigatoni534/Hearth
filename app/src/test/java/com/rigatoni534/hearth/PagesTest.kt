@@ -98,4 +98,18 @@ class PagesTest : Screens("pages") {
         val all = layout.items.filter { it.place == HomeItem.Place.Grid }
         for (a in all) for (b in all) assertTrue("$a on $b", a.id == b.id || !a.touches(b))
     }
+
+    /** Homescreens from Hearth 0.0.0 and 0.1.0 still have PastaPlayer and the weather on them. */
+    @Test fun olderHomescreens() {
+        for (name in listOf("", "pastaplayer")) {
+            java.io.File(app.filesDir, "layout.json").writeText(
+                """{"version":2,"filled":true,"sort":"Name","order":[],"search":0,"items":[
+                {"id":1,"kind":"Better","key":"$name","place":"Grid","x":0,"y":0,"w":4,"h":2,"widget":0,"label":""},
+                {"id":2,"kind":"Better","key":"weather","place":"Grid","x":0,"y":2,"w":4,"h":1,"widget":0,"label":""}]}""",
+            )
+            val read = HomeLayout(app, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+            assertEquals(listOf("com.rigatoni534.pastaplayer/player", "weather"), read.items.map { it.key })
+            assertEquals(listOf(0 to 2, 2 to 1), read.items.map { it.y to it.h })
+        }
+    }
 }
