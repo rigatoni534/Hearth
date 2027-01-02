@@ -37,7 +37,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.pressKey
@@ -93,7 +92,7 @@ import org.robolectric.shadows.ShadowLooper
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w960dp-h540dp-large-long-land-television-notnight-xhdpi")
+@Config(sdk = [36], qualifiers = "w960dp-h540dp-large-long-land-television-notnight-xhdpi")
 class TvScreensTest {
     @get:Rule val rule = createEmptyComposeRule()
     private var presses by mutableIntStateOf(0)
@@ -235,7 +234,7 @@ class TvScreensTest {
         assertTrue(tv.square)
         ok("Wood")
         assertEquals(MenuSound.Wood, tv.sounds)
-        rule.onNodeWithText("Wood").performScrollTo()
+        rule.onNodeWithText("Wood").performSemanticsAction(SemanticsActions.RequestFocus)
         go(900)
         save("more-Homescreen-down")
         ok("Widgets")
